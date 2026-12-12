@@ -11,7 +11,7 @@ No cloud account or paid service is needed.
 
 **Most people: use the installers** (no Python, no Terminal). See [INSTALL.md](INSTALL.md):
 `RBRA-Billing-Setup.exe` for Windows, `RBRA-Billing-Mac.dmg` for Mac, and Add to Home Screen on phones.
-New installers are built automatically by GitHub Actions when a version tag (e.g. `v1.0.1`) is pushed.
+New installers are built automatically by GitHub Actions on every push to `main` and published as a GitHub Release (version 1.0.N).
 
 ### Running from source (developers)
 
