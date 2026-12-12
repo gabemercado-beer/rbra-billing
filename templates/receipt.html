@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block content %}
+<p class="noprint toolbar"><button onclick="window.print()">Print</button> <a class="btn sec" href="{{ url_for('payment_new') }}">Record another</a> <a class="btn sec" href="{{ url_for('unit_view', uid=p.unit_id) }}">Unit account</a></p>
+<div class="bill" style="max-width:520px">
+ <div class="head"><div><h3>{{ S.assoc_name }}</h3><div class="small">{{ S.assoc_address }}</div></div><div style="text-align:right"><b>PAYMENT RECEIPT</b><div class="small">No. R-{{ '%06d'|format(p.id) }}</div></div></div>
+ {% if p.voided %}<p class="bad"><b>VOIDED</b> {{ p.void_reason or '' }}</p>{% endif %}
+ <table>
+  <tr><td>Date</td><td>{{ p.pay_date }}</td></tr>
+  <tr><td>Unit</td><td><b>{{ p.building }}-{{ p.unit_no }}</b> {{ p.resident_name or '' }}</td></tr>
+  <tr><td>Amount received</td><td><b>{{ S.currency }} {{ p.amount|money }}</b></td></tr>
+  <tr><td>Method</td><td>{{ p.method or '' }} {{ p.reference or '' }}</td></tr>
+  <tr><td>Remaining balance</td><td>{{ bal|money }}{% if bal < 0 %} (credit){% endif %}</td></tr>
+  <tr><td>Received by</td><td>{{ p.received_by }}</td></tr>
+ </table>
+</div>{% endblock %}

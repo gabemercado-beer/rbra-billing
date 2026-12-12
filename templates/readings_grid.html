@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block content %}
+{% set locked = p.status == 'finalized' %}
+<h1>{{ UTIL_LABEL[ut] }} readings · {{ p.code }}</h1>
+<div class="tabs">{% for u in UTILITIES %}<a class="{{ 'on' if u==ut }}" href="{{ url_for('readings_grid', pid=p.id, utility=u, building=building) }}">{{ UTIL_LABEL[u] }}</a>{% endfor %}
+<a href="{{ url_for('period_view', pid=p.id) }}">← back to month</a></div>
+<form class="toolbar"><input type="hidden" name="utility" value="{{ ut }}">
+<div><label>Building</label><select name="building" onchange="this.form.submit()"><option value="">All</option>{% for b in buildings %}<option {{ 'selected' if b==building }}>{{ b }}</option>{% endfor %}</select></div></form>
+<p class="small muted">Type the current reading for each meter (Tab or Enter moves down). The previous reading comes from last month and can be corrected, e.g. after a meter replacement. Highlighted rows are unusual: negative use, or more than {{ spike|num }}× the unit's recent average.</p>
+<form method="post">
+<div class="tablewrap"><table id="grid">
+<tr><th>Unit</th><th>Meter</th><th class="n">Previous</th><th class="n">Current</th><th class="n">Used</th><th class="n">Avg</th><th>Photo</th><th>Source</th></tr>
+{% for row in rows %}{% set r = row.r %}
+<tr data-avg="{{ row.avg or '' }}">
+<td><b>{{ row.unit.building }}-{{ row.unit.unit_no }}</b>{% if row.unit.kind=='common' %} <span class="pill">common</span>{% endif %}</td>
+<td class="small muted">{{ row.unit[ut+'_meter'] }}</td>
+<td class="n"><input class="cell prev" name="prev_{{ row.unit.id }}" value="{{ row.prev|num(3) }}" inputmode="decimal" {{ 'disabled' if locked }}></td>
+<td class="n"><input class="cell curr" name="curr_{{ row.unit.id }}" value="{{ r.curr_value|num(3) if r and r.curr_value is not none else '' }}" inputmode="decimal" {{ 'disabled' if locked }}></td>
+<td class="n used"></td><td class="n small muted">{{ row.avg|num if row.avg else '' }}</td>
+<td>{% if r and r.photo %}<a href="{{ url_for('photo', rel=r.photo) }}" target="_blank">photo</a>{% endif %}</td>
+<td class="small muted">{{ r.ocr_source or ('manual' if r and r.curr_value is not none else '') }}{% if r and r.ocr_value and r.ocr_value|string != (r.curr_value|num(3))|string %} <span title="OCR read {{ r.ocr_value }}">✎</span>{% endif %}</td>
+</tr>{% else %}<tr><td colspan="8" class="muted">No units have a {{ UTIL_LABEL[ut] }} meter number yet.</td></tr>{% endfor %}
+</table></div>
+{% if not locked %}<button class="noprint">Save readings</button>{% endif %}
+</form>
+{% endblock %}
+{% block scripts %}<script>
+const SPIKE={{ spike }};
+function n(v){v=(v||'').replace(/,/g,'').trim();return v===''?null:parseFloat(v)}
+function upd(tr){const p=n(tr.querySelector('.prev').value),c=n(tr.querySelector('.curr').value),u=tr.querySelector('.used'),avg=parseFloat(tr.dataset.avg);
+ tr.classList.remove('flag');if(c===null||p===null){u.textContent='';return}
+ const d=Math.round((c-p)*1000)/1000;u.textContent=d.toLocaleString();
+ if(d<0||(avg>0&&d>SPIKE*avg))tr.classList.add('flag');}
+document.querySelectorAll('#grid tr[data-avg]').forEach(tr=>{upd(tr);tr.querySelectorAll('input').forEach(i=>i.addEventListener('input',()=>upd(tr)))});
+const currs=[...document.querySelectorAll('input.curr')];
+currs.forEach((i,k)=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();(currs[k+1]||i).focus()}}));
+</script>{% endblock %}

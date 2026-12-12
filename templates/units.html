@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% block content %}
+<h1>Units <span class="muted small">({{ rows|length }})</span></h1>
+<form class="toolbar">
+  <div><label>Search</label><input name="q" value="{{ q }}" placeholder="unit, resident, meter no."></div>
+  <div><label>Building</label><select name="building"><option value="">All</option>{% for x in buildings %}<option {{ 'selected' if x==b }}>{{ x }}</option>{% endfor %}</select></div>
+  <div><label>Show</label><select name="show"><option value="active">Active</option><option value="all" {{ 'selected' if show=='all' }}>All incl. inactive</option></select></div>
+  <button class="sec">Filter</button>
+  <span style="flex:1"></span>
+  <a class="btn" href="{{ url_for('unit_edit') }}">+ Add unit</a>
+  {% if me.role=='admin' %}<a class="btn sec" href="{{ url_for('units_import') }}">Import CSV</a>{% endif %}
+  <a class="btn sec" href="{{ url_for('export', what='units') }}">Export</a>
+</form>
+<div class="tablewrap"><table>
+<tr><th>Unit</th><th>Type</th><th>Resident</th><th>Meters (E / W / G)</th><th class="n">Balance</th><th></th></tr>
+{% for u in rows %}
+<tr class="{{ '' if u.active else 'muted' }}">
+  <td><a href="{{ url_for('unit_view', uid=u.id) }}"><b>{{ u.building }}-{{ u.unit_no }}</b></a></td>
+  <td class="small">{{ u.kind }}{% if not u.active %} (inactive){% endif %}</td>
+  <td>{{ u.resident_name or '' }}<div class="small muted">{{ u.contact or '' }}</div></td>
+  <td class="small">{{ u.elec_meter or '—' }} / {{ u.water_meter or '—' }} / {{ u.gas_meter or '—' }}</td>
+  <td class="n {{ 'bad' if bals.get(u.id,0) > 0 }}">{{ bals.get(u.id,0)|money }}</td>
+  <td><a class="small" href="{{ url_for('unit_edit', uid=u.id) }}">edit</a></td>
+</tr>{% else %}<tr><td colspan="6" class="muted">No units yet. Add them one by one or import a CSV.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

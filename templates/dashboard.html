@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% block content %}
+<h1>Dashboard</h1>
+<div class="grid">
+  <div class="card stat"><div class="l">Active units</div><div class="v">{{ n_units }}</div></div>
+  <div class="card stat"><div class="l">Receivables (all residents)</div><div class="v">{{ receivable|money }}</div><div class="l">{{ with_balance }} units with a balance</div></div>
+  <div class="card stat"><div class="l">Collected this month</div><div class="v">{{ collected|money }}</div></div>
+</div>
+
+<div class="card">
+{% if period %}
+  <h2 style="margin-top:0">Billing month {{ period.code }} <span class="pill {{ period.status }}">{{ period.status }}</span></h2>
+  <p class="muted small">Readings {{ period.reading_date }} · Bills out {{ period.bill_date }} · Due {{ period.due_date }}</p>
+  {% for ut in UTILITIES %}{% set d = progress[ut] %}
+    <div style="margin:8px 0">
+      <div class="small"><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span> {{ d[0] }} / {{ d[1] }} meters read</div>
+      <div class="bar"><span style="width:{{ (100*d[0]/d[1]) if d[1] else 0 }}%"></span></div>
+    </div>
+  {% endfor %}
+  <p><a class="btn" href="{{ url_for('read', period=period.id) }}">Read meters</a>
+     <a class="btn sec" href="{{ url_for('period_view', pid=period.id) }}">Open billing month</a></p>
+{% else %}
+  <p>No open billing month. <a href="{{ url_for('periods') }}">Create one</a> to start reading meters.</p>
+{% endif %}
+</div>
+
+{% if ROLES[me.role] >= 2 %}
+<div class="grid">
+<div class="card">
+  <h2 style="margin-top:0">Supplier bills to pay</h2>
+  {% if payables %}<table>{% for c in payables %}
+    <tr><td>{{ c.supplier }} <span class="muted small">{{ c.code }}</span></td><td class="n">{{ c.amount|money }}</td>
+    <td class="small {{ 'bad' if c.due_date and c.due_date < today }}">due {{ c.due_date or '—' }}</td></tr>{% endfor %}</table>
+  {% else %}<p class="muted">Nothing unpaid.</p>{% endif %}
+</div>
+<div class="card">
+  <h2 style="margin-top:0">Recent payments</h2>
+  {% if recent %}<table>{% for p in recent %}
+    <tr><td>{{ p.building }}-{{ p.unit_no }}</td><td class="small muted">{{ p.pay_date }}</td><td class="n">{{ p.amount|money }}</td></tr>{% endfor %}</table>
+  {% else %}<p class="muted">No payments yet.</p>{% endif %}
+  <p><a class="btn sec small" href="{{ url_for('payment_new') }}">Record payment</a></p>
+</div>
+</div>
+{% endif %}
+{% endblock %}

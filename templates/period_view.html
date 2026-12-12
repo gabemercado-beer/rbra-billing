@@ -1,0 +1,100 @@
+{% extends "base.html" %}{% block content %}
+{% set locked = p.status == 'finalized' %}
+{% set staff = ROLES[me.role] >= 2 %}
+<h1>Billing month {{ p.code }} <span class="pill {{ p.status }}">{{ p.status }}</span></h1>
+{% if locked %}<p class="muted">Finalized {{ p.finalized_at }} by {{ p.finalized_by }}. This month is archived and read-only.</p>{% endif %}
+
+<div class="card">
+<h2 style="margin-top:0">1. Meter readings</h2>
+<table>
+{% for ut in UTILITIES %}{% set d = progress[ut] %}
+<tr><td style="width:130px"><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span></td>
+<td style="width:40%"><div class="bar"><span style="width:{{ (100*d.done/d.metered) if d.metered else 0 }}%"></span></div>
+<span class="small muted">{{ d.done }} / {{ d.metered }} read · total used {{ d.cons|num }} {{ S[ut+'_unit'] }}</span></td>
+<td>{% if not locked %}<a class="btn small" href="{{ url_for('read', period=p.id, utility=ut) }}">Phone capture</a>{% endif %}
+<a class="btn sec small" href="{{ url_for('readings_grid', pid=p.id, utility=ut) }}">{{ 'View' if locked else 'Table entry' }}</a></td></tr>
+{% endfor %}</table>
+</div>
+
+{% if staff %}
+<form method="post" action="{{ url_for('period_charges', pid=p.id) }}" class="card">
+<h2 style="margin-top:0">2. Supplier bills for this month</h2>
+<p class="small muted">In prorate mode, these totals are what gets split among the meters by consumption share. Electricity: BENECO. Water: Brent fixed fee plus BAWADI. LPG: EchoGas purchases in the previous month. Mark the date you paid each supplier to track payables.</p>
+<div class="tablewrap"><table>
+<tr><th>Utility</th><th>Supplier</th><th>Description</th><th class="n">Amount</th><th>Due</th><th>Paid on</th><th>Paid ref</th>{% if not locked %}<th>Del</th>{% endif %}</tr>
+{% for c in charges %}<tr><input type="hidden" name="cid" value="{{ c.id }}">
+<td><select name="utility_{{ c.id }}" {{ 'disabled' if locked }}>{% for ut in UTILITIES %}<option value="{{ ut }}" {{ 'selected' if c.utility==ut }}>{{ UTIL_LABEL[ut] }}</option>{% endfor %}</select></td>
+<td><input name="supplier_{{ c.id }}" value="{{ c.supplier or '' }}" style="width:120px"></td>
+<td><input name="desc_{{ c.id }}" value="{{ c.description or '' }}"></td>
+<td class="n"><input class="cell" name="amount_{{ c.id }}" value="{{ '%.2f'|format(c.amount) }}" inputmode="decimal" {{ 'disabled' if locked }}></td>
+<td><input type="date" name="due_{{ c.id }}" value="{{ c.due_date or '' }}"></td>
+<td><input type="date" name="paid_{{ c.id }}" value="{{ c.paid_date or '' }}"></td>
+<td><input name="ref_{{ c.id }}" value="{{ c.paid_ref or '' }}" style="width:100px"></td>
+{% if not locked %}<td><input type="checkbox" name="del_{{ c.id }}" value="1"></td>{% endif %}</tr>{% endfor %}
+{% if not locked %}<tr><td><select name="new_utility">{% for ut in UTILITIES %}<option value="{{ ut }}">{{ UTIL_LABEL[ut] }}</option>{% endfor %}</select></td>
+<td><input name="new_supplier" placeholder="add supplier" style="width:120px"></td><td><input name="new_desc" placeholder="description"></td>
+<td class="n"><input class="cell" name="new_amount" inputmode="decimal"></td><td><input type="date" name="new_due"></td><td colspan="3"></td></tr>{% endif %}
+</table></div>
+{% if not locked %}
+<p class="small muted">Optional: main (mother) meter consumption, used to show system loss against the sum of sub-meters.</p>
+<div class="form-row">{% for ut in UTILITIES %}<div><label>{{ UTIL_LABEL[ut] }} main meter used ({{ S[ut+'_unit'] }})</label><input name="main_{{ ut }}" inputmode="decimal" value="{{ mains.get(ut) if mains.get(ut) is not none else '' }}"></div>{% endfor %}</div>
+{% endif %}
+<button>Save supplier bills</button>
+</form>
+
+<div class="card">
+<h2 style="margin-top:0">3. Compute, review and finalize</h2>
+{% if not locked %}
+<form method="post" action="{{ url_for('period_dates', pid=p.id) }}" class="toolbar">
+ <div><label>Reading date</label><input type="date" name="reading_date" value="{{ p.reading_date or '' }}"></div>
+ <div><label>Bill date</label><input type="date" name="bill_date" value="{{ p.bill_date or '' }}"></div>
+ <div><label>Due date</label><input type="date" name="due_date" value="{{ p.due_date or '' }}"></div>
+ <button class="sec">Save dates</button></form>
+<form method="post" action="{{ url_for('period_compute', pid=p.id) }}" style="display:inline"><button>{{ 'Recompute bills' if totals.n else 'Compute bills' }}</button></form>
+{% if p.status == 'open' and totals.n %}<span class="warn small"> Readings changed since the last computation, so recompute before finalizing.</span>{% endif %}
+{% endif %}
+
+{% if summary %}
+<div style="margin-top:12px">
+<div class="tablewrap"><table><tr><th>Utility</th><th>Method</th><th class="n">Supplier total</th><th class="n">Sub-meter use</th><th class="n">Rate / unit</th><th class="n">Billed</th><th class="n">Rounding</th><th class="n">Main meter</th><th class="n">Loss</th></tr>
+{% for ut, u in summary.utilities.items() %}<tr><td><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span></td><td>{{ u.mode }}</td>
+<td class="n">{{ u.supplier_total|money }}</td><td class="n">{{ u.total_cons|num }}{% if u.total_billable != u.total_cons %} <span class="small muted">(billable {{ u.total_billable|num }})</span>{% endif %}</td>
+<td class="n">{{ '%.4f'|format(u.rate) }}</td><td class="n">{{ u.billed|money }}</td><td class="n">{{ u.rounding_diff|money if u.rounding_diff is not none else '' }}</td>
+<td class="n">{{ u.main_cons|num if u.main_cons else '' }}</td><td class="n {{ 'warn' if u.loss_pct and u.loss_pct > 5 }}">{{ '%.1f%%'|format(u.loss_pct) if u.loss_pct is not none else '' }}</td></tr>{% endfor %}
+</table></div>
+{% if summary.common_share %}<p class="small">Common-area charges of {{ summary.common_total|money }} spread over residential units: {{ summary.common_share|money }} each.</p>
+{% elif summary.common_total %}<p class="small">Common-area meters cost {{ summary.common_total|money }} this month, carried by the association (not billed to residents).</p>{% endif %}
+{% for ut, lst in summary.missing.items() %}{% if lst %}<p class="bad small"><b>{{ UTIL_LABEL[ut] }}: {{ lst|length }} missing readings</b> (billed as zero use): {{ lst[:30]|join(', ') }}{% if lst|length > 30 %}…{% endif %}</p>{% endif %}{% endfor %}
+{% for w in summary.warnings %}<p class="warn small">{{ w }}</p>{% endfor %}
+</div>
+{% endif %}
+
+{% if totals.n %}
+<div class="grid" style="margin-top:12px">
+<div class="stat"><div class="l">Bills</div><div class="v">{{ totals.n }}</div></div>
+<div class="stat"><div class="l">Electricity</div><div class="v">{{ totals.e|money }}</div></div>
+<div class="stat"><div class="l">Water</div><div class="v">{{ totals.w|money }}</div></div>
+<div class="stat"><div class="l">LPG</div><div class="v">{{ totals.g|money }}</div></div>
+<div class="stat"><div class="l">Current charges</div><div class="v">{{ totals.cur|money }}</div></div>
+<div class="stat"><div class="l">Penalties</div><div class="v">{{ totals.pen|money }}</div></div>
+</div>
+<p class="toolbar" style="margin-top:12px">
+<a class="btn sec" href="{{ url_for('period_bills', pid=p.id) }}">Review bills</a>
+<a class="btn sec" href="{{ url_for('period_print', pid=p.id, skip_common=1) }}" target="_blank">Print all bills</a>
+<a class="btn sec" href="{{ url_for('export', what='bills', period=p.id) }}">Bills CSV</a>
+<a class="btn sec" href="{{ url_for('export', what='readings', period=p.id) }}">Readings CSV</a>
+</p>
+{% endif %}
+
+{% if me.role == 'admin' %}
+ {% if p.status == 'computed' %}
+ <form method="post" action="{{ url_for('period_finalize', pid=p.id) }}" onsubmit="return confirm('Finalize {{ p.code }}? Bills are issued to residents and the month becomes read-only.')" style="margin-top:12px">
+ <button>Finalize and issue bills</button> <span class="small muted">Bills are recomputed with the latest payments, then locked.</span></form>
+ {% elif locked %}
+ <details style="margin-top:12px"><summary class="small">Reopen this month for corrections</summary>
+ <form method="post" action="{{ url_for('period_reopen', pid=p.id) }}" class="toolbar" style="margin-top:8px"><input name="reason" placeholder="reason (logged)" required><button class="bad small">Reopen</button></form></details>
+ {% endif %}
+{% endif %}
+</div>
+{% endif %}
+{% endblock %}

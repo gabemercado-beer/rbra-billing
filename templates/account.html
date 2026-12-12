@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block content %}
+<h1>My account</h1>
+<div class="card" style="max-width:440px">
+<p>Signed in as <b>{{ me.username }}</b> ({{ me.role }}).</p>
+<form method="post">
+<div class="form-row"><div><label>Current password</label><input type="password" name="old" required></div></div>
+<div class="form-row"><div><label>New password</label><input type="password" name="new" required></div></div>
+<button>Change password</button></form></div>{% endblock %}

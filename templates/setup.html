@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block content %}
+<div class="card" style="max-width:440px;margin:40px auto">
+<h1>Welcome to RBRA Billing</h1>
+<p class="muted">Create the first administrator account.</p>
+<form method="post">
+<div class="form-row"><div><label>Username</label><input name="username" required autofocus></div></div>
+<div class="form-row"><div><label>Full name</label><input name="full_name"></div></div>
+<div class="form-row"><div><label>Password (6+ characters)</label><input type="password" name="password" required></div></div>
+<button>Create administrator</button>
+</form></div>{% endblock %}

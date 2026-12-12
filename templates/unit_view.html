@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block content %}
+<h1>{{ unit.building }}-{{ unit.unit_no }} <span class="muted small">{{ unit.resident_name or '' }}</span></h1>
+<div class="toolbar">
+  <a class="btn" href="{{ url_for('payment_new', unit=unit.id) }}">Record payment</a>
+  <a class="btn sec" href="{{ url_for('unit_edit', uid=unit.id) }}">Edit unit</a>
+</div>
+<div class="grid">
+  <div class="card stat"><div class="l">Balance</div><div class="v {{ 'bad' if bal>0 else 'ok' }}">{{ bal|money }}</div>{% if bal < 0 %}<div class="l">credit / advance payment</div>{% endif %}</div>
+  <div class="card stat"><div class="l">Meters</div><div class="small">E: {{ unit.elec_meter or '—' }}<br>W: {{ unit.water_meter or '—' }}<br>G: {{ unit.gas_meter or '—' }}</div></div>
+  <div class="card stat"><div class="l">Contact</div><div class="small">{{ unit.contact or '—' }}<br>{{ unit.email or '' }}<br>Deposit held: {{ unit.deposit|money }}</div></div>
+</div>
+{% if open_items %}
+<h2>Unpaid items (oldest first)</h2>
+<div class="tablewrap"><table><tr><th>Item</th><th>Due</th><th class="n">Days overdue</th><th class="n">Outstanding</th></tr>
+{% for it in open_items %}<tr><td>{{ it.desc }}</td><td>{{ it.due_date or '' }}</td><td class="n {{ 'bad' if it.days_overdue>0 }}">{{ it.days_overdue }}</td><td class="n">{{ it.outstanding|money }}</td></tr>{% endfor %}
+</table></div>{% endif %}
+
+<h2>Statement of account</h2>
+<div class="tablewrap"><table><tr><th>Date</th><th>Description</th><th class="n">Charges</th><th class="n">Payments</th><th class="n">Balance</th><th></th></tr>
+{% for e in ledger %}<tr><td class="small">{{ e.date }}</td><td>{{ e.desc }}</td>
+<td class="n">{{ e.debit|money if e.debit else '' }}</td><td class="n">{{ e.credit|money if e.credit else '' }}</td><td class="n">{{ e.balance|money }}</td>
+<td>{% if e.kind=='payment' %}<a class="small" href="{{ url_for('payment_receipt', pay_id=e.ref) }}">receipt</a>{% elif e.kind=='bill' %}<a class="small" href="{{ url_for('bill_print', bid=e.ref) }}">bill</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">No transactions yet.</td></tr>{% endfor %}
+</table></div>
+
+<details class="card"><summary><b>Add an adjustment</b> <span class="muted small">(correction, deposit applied, waiver…)</span></summary>
+<form method="post" action="{{ url_for('unit_adjust', uid=unit.id) }}" style="margin-top:10px">
+<div class="form-row">
+ <div><label>Type</label><select name="direction"><option value="credit">Credit (reduces balance)</option><option value="debit">Charge (adds to balance)</option></select></div>
+ <div><label>Amount</label><input name="amount" inputmode="decimal" required></div>
+ <div><label>Date</label><input type="date" name="adj_date" value="{{ today }}"></div>
+ <div><label>Reason</label><input name="reason" required></div>
+</div><button>Save adjustment</button></form></details>
+
+<h2>Meter readings</h2>
+<div class="tablewrap"><table><tr><th>Month</th><th>Utility</th><th class="n">Previous</th><th class="n">Current</th><th class="n">Used</th><th>Photo</th><th>By</th></tr>
+{% for r in readings %}<tr><td>{{ r.code }}</td><td><span class="pill {{ r.utility }}">{{ UTIL_LABEL[r.utility] }}</span></td>
+<td class="n">{{ r.prev_value|num }}</td><td class="n">{{ r.curr_value|num }}</td><td class="n">{{ r.consumption|num }}</td>
+<td>{% if r.photo %}<a href="{{ url_for('photo', rel=r.photo) }}" target="_blank">view</a>{% endif %}</td><td class="small muted">{{ r.read_by or '' }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No readings yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

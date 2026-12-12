@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block content %}
+<h1>Reports</h1>
+<div class="toolbar"><a class="btn sec" href="{{ url_for('export', what='balances') }}">Balances CSV</a>
+<a class="btn sec" href="{{ url_for('export', what='bills') }}">All bills CSV</a>
+<a class="btn sec" href="{{ url_for('export', what='readings') }}">All readings CSV</a>
+<a class="btn sec" href="{{ url_for('export', what='payments') }}">All payments CSV</a></div>
+
+<h2>Receivables aging</h2>
+<div class="grid">{% for k, v in buckets.items() %}<div class="card stat"><div class="l">{{ 'Not yet due' if k=='current' else k ~ ' days overdue' }}</div><div class="v {{ 'bad' if k!='current' and v>0 }}">{{ v|money }}</div></div>{% endfor %}</div>
+<div class="tablewrap"><table>
+<tr><th>Unit</th><th>Resident</th><th>Contact</th><th class="n">Not due</th><th class="n">1-30</th><th class="n">31-60</th><th class="n">61-90</th><th class="n">90+</th><th class="n">Total</th></tr>
+{% for d in debtors %}<tr><td><a href="{{ url_for('unit_view', uid=d.u.id) }}">{{ d.u.building }}-{{ d.u.unit_no }}</a></td><td class="small">{{ d.u.resident_name or '' }}</td><td class="small">{{ d.u.contact or '' }}</td>
+{% for k in ['current','1-30','31-60','61-90','90+'] %}<td class="n">{{ d.b[k]|money if d.b[k] else '' }}</td>{% endfor %}<td class="n"><b>{{ d.total|money }}</b></td></tr>
+{% else %}<tr><td colspan="9" class="muted">No outstanding balances.</td></tr>{% endfor %}</table></div>
+
+<h2>Billing by month</h2>
+<div class="tablewrap"><table><tr><th>Month</th><th>Status</th><th class="n">Bills</th><th class="n">Supplier bills</th><th class="n">Elec</th><th class="n">Water</th><th class="n">LPG</th><th class="n">Billed incl. penalties</th></tr>
+{% for r in per_period %}<tr><td>{{ r.code }}</td><td><span class="pill {{ r.status }}">{{ r.status }}</span></td><td class="n">{{ r.n }}</td><td class="n">{{ r.supplier|money }}</td><td class="n">{{ r.e|money }}</td><td class="n">{{ r.w|money }}</td><td class="n">{{ r.g|money }}</td><td class="n">{{ r.billed|money }}</td></tr>{% endfor %}</table></div>
+
+<h2>Collections by month received</h2>
+<div class="tablewrap"><table><tr><th>Month</th><th class="n">Payments</th><th class="n">Amount</th></tr>
+{% for r in monthly_collections %}<tr><td>{{ r.m }}</td><td class="n">{{ r.n }}</td><td class="n">{{ r.amt|money }}</td></tr>{% else %}<tr><td colspan="3" class="muted">No payments yet.</td></tr>{% endfor %}</table></div>
+
+<h2>Supplier payables</h2>
+<p class="small muted">BENECO is due around the 7th while residents pay by the 20th, so RBRA may need to advance the electricity bill. Compare the amount due with collections received before that date.</p>
+<div class="tablewrap"><table><tr><th>Month</th><th>Utility</th><th>Supplier</th><th class="n">Amount</th><th>Due</th><th>Paid</th></tr>
+{% for c in payables %}<tr><td>{{ c.code }}</td><td><span class="pill {{ c.utility }}">{{ UTIL_LABEL[c.utility] }}</span></td><td>{{ c.supplier }}</td><td class="n">{{ c.amount|money }}</td>
+<td class="{{ 'bad' if not c.paid_date and c.due_date and c.due_date < today }}">{{ c.due_date or '' }}</td><td>{{ c.paid_date or 'unpaid' }} {{ c.paid_ref or '' }}</td></tr>{% endfor %}</table></div>
+{% endblock %}

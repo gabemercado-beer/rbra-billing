@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block title %}Bills{% endblock %}{% block content %}
+<p class="noprint toolbar"><button onclick="window.print()">Print</button> <span class="muted small">{{ items|length }} bill(s). Each prints on its own page.</span></p>
+{% for it in items %}{% set b = it.b %}
+<div class="bill">
+ <div class="head">
+  <div><h3>{{ S.assoc_name }}</h3><div class="small">{{ S.assoc_address }}</div></div>
+  <div style="text-align:right"><b>UTILITIES BILL</b><div class="small">Bill no. {{ b.bill_no }}</div>{% if b.status != 'finalized' %}<div class="small bad">DRAFT, not yet finalized</div>{% endif %}</div>
+ </div>
+ <table style="margin-bottom:12px"><tr>
+  <td><span class="muted small">Unit</span><br><b>{{ b.building }}-{{ b.unit_no }}</b></td>
+  <td><span class="muted small">Account name</span><br>{{ b.resident_name or '' }}</td>
+  <td><span class="muted small">Billing month</span><br>{{ b.code }}</td>
+  <td><span class="muted small">Reading date</span><br>{{ b.reading_date or '' }}</td>
+  <td><span class="muted small">Bill date</span><br>{{ b.bill_date or '' }}</td>
+  <td><span class="muted small">Due date</span><br><b>{{ b.due_date or '' }}</b></td></tr></table>
+ <table>
+  <tr><th>Utility</th><th>Meter</th><th class="n">Previous</th><th class="n">Current</th><th class="n">Used</th><th class="n">Rate</th><th class="n">Amount</th></tr>
+  {% for ut in UTILITIES %}{% set r = it.rd.get(ut) %}{% if b[ut+'_meter'] %}
+  <tr><td>{{ UTIL_LABEL[ut] }}</td><td class="small">{{ b[ut+'_meter'] }}</td>
+   <td class="n">{{ r.prev_value|num(3) if r else '—' }}</td><td class="n">{{ r.curr_value|num(3) if r else '—' }}</td>
+   <td class="n">{{ b[ut+'_cons']|num }} {{ S[ut+'_unit'] }}</td><td class="n">{{ '%.4f'|format(b[ut+'_rate']) }}</td><td class="n">{{ b[ut+'_amount']|money }}</td></tr>
+  {% endif %}{% endfor %}
+  {% if b.common_share %}<tr><td colspan="6">Share in common-area utilities</td><td class="n">{{ b.common_share|money }}</td></tr>{% endif %}
+  <tr><td colspan="6"><b>Current charges</b></td><td class="n"><b>{{ b.current_charges|money }}</b></td></tr>
+  <tr><td colspan="6">Previous balance{% if b.prev_balance < 0 %} (credit){% endif %}</td><td class="n">{{ b.prev_balance|money }}</td></tr>
+  {% if b.penalty %}<tr><td colspan="6">Late payment penalty ({{ S.penalty_rate }}%)</td><td class="n">{{ b.penalty|money }}</td></tr>{% endif %}
+  <tr class="total"><td colspan="6">TOTAL AMOUNT DUE ({{ S.currency }})</td><td class="n">{{ (b.total_due if b.total_due > 0 else 0)|money }}</td></tr>
+ </table>
+ <p class="small" style="margin-top:14px">{{ S.payment_instructions }}</p>
+ {% if S.penalty_rate|float > 0 %}<p class="small muted">Unpaid balances after the due date are charged a {{ S.penalty_rate }}% penalty on the next bill.</p>{% endif %}
+ <p class="small muted">Electricity, water and LPG charges are your meter's share of the association's supplier bills for the month, based on your consumption.</p>
+</div>
+{% else %}<p>No bills.</p>{% endfor %}
+{% endblock %}

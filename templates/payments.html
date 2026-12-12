@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block content %}
+<h1>Payments</h1>
+<form class="toolbar">
+ <div><label>From</label><input type="date" name="from" value="{{ f_from }}"></div>
+ <div><label>To</label><input type="date" name="to" value="{{ f_to }}"></div>
+ <button class="sec">Show</button><span style="flex:1"></span>
+ <a class="btn" href="{{ url_for('payment_new') }}">+ Record payment</a>
+ <a class="btn sec" href="{{ url_for('export', what='payments') }}">Export all</a>
+</form>
+<p>Total collected in range: <b>{{ total|money }}</b> ({{ rows|length }} entries)</p>
+<div class="tablewrap"><table>
+<tr><th>Date</th><th>Unit</th><th>Resident</th><th class="n">Amount</th><th>Method</th><th>Ref / OR no.</th><th>By</th><th></th></tr>
+{% for p in rows %}<tr class="{{ 'muted' if p.voided }}">
+<td>{{ p.pay_date }}</td><td><a href="{{ url_for('unit_view', uid=p.unit_id) }}">{{ p.building }}-{{ p.unit_no }}</a></td><td class="small">{{ p.resident_name or '' }}</td>
+<td class="n">{% if p.voided %}<s>{{ p.amount|money }}</s> <span class="small bad">void</span>{% else %}{{ p.amount|money }}{% endif %}</td>
+<td class="small">{{ p.method or '' }}</td><td class="small">{{ p.reference or '' }}</td><td class="small muted">{{ p.received_by or '' }}</td>
+<td class="small"><a href="{{ url_for('payment_receipt', pay_id=p.id) }}">receipt</a>
+{% if me.role=='admin' and not p.voided %}<details style="display:inline"><summary>void</summary><form method="post" action="{{ url_for('payment_void', pay_id=p.id) }}"><input name="reason" placeholder="reason" required><button class="bad small">Void</button></form></details>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">No payments in this range.</td></tr>{% endfor %}
+</table></div>{% endblock %}
