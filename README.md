@@ -69,7 +69,7 @@ common-area meters, one finalized month and one open month. Delete `data-demo` a
 
 | When | Who | Where in the app |
 |---|---|---|
-| Once | Admin | **Units**: add units or *Import CSV* (template provided). Enter meter numbers and starting readings. Add common-area meters as type "common". |
+| Once | Admin | **Units**: add units or *Import CSV* (template provided). Pick the building (Hamilton, Hackett, Forbes, Halsema, Ogilby, Prime Bishop) and enter meter numbers and starting readings. Put common-area meters under **Common Areas**. |
 | ~25th | Staff | **Billing months → Start a new billing month** (defaults: read on the 26th, bill on the 5th, due on the 20th). |
 | 26th | Readers | **Read meters** on a phone: pick utility and building, take a photo of each meter, check the suggested number, and tap *Confirm & save*. The app moves to the next unread meter automatically. Or type readings from photos on the PC with *Table entry*. |
 | 1st–5th | Staff | Enter the supplier bills for the month: BENECO, Brent P50,000 fixed, BAWADI, and EchoGas purchases. Optionally enter main-meter use to see system loss. |
@@ -97,6 +97,7 @@ common-area meters, one finalized month and one open month. Delete `data-demo` a
   It reads the photo, lists the numbers it found, and pre-fills the one that best fits the previous
   reading and the unit's usual use. If nothing fits, the field stays empty for the reader to type.
 * **Dragging a box around the counter digits** gives much better results on cluttered meter faces.
+* Every photo is kept on the unit's record (**Units → unit → Meter photos**) with month, meter, reading, who took it and when. Extra photos (e.g. a broken seal) can be uploaded there too.
 * Nothing is saved until a person taps *Confirm & save*. Unusual values (lower than last month, or
   more than 3× the usual use) need an extra tick-box confirmation. The photo is stored with every reading
   and linked from the unit history, the readings table and the readings CSV for audits and disputes.
@@ -127,7 +128,7 @@ Every change is written to the activity log (Settings page).
 4. **Common areas:** charged to the association by default.
 5. **Water:** Brent's P50,000 fixed fee is pre-filled every month. BAWADI is entered from its bill. No minimum per unit unless set.
 6. **LPG:** billed from the previous month's EchoGas purchases, prorated by gas meter use.
-7. **Bishop:** not included. Add its meters as units (or common meters) when it is turned over.
+7. **Buildings:** Hamilton, Hackett, Forbes, Halsema, Ogilby, Prime Bishop and Common Areas (Settings → Buildings: rename, reorder, add). Prime Bishop is a normal building; per the memo its BENECO sub-account moves to RBRA only at formal turnover, so add its supplier bill to the month when that happens.
 8. **Growth:** no unit limit. Import the 25 new units from CSV in July; existing units are updated, not duplicated.
 
 ## Files

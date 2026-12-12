@@ -14,6 +14,14 @@
 <td>{% if not locked %}<a class="btn small" href="{{ url_for('read', period=p.id, utility=ut) }}">Phone capture</a>{% endif %}
 <a class="btn sec small" href="{{ url_for('readings_grid', pid=p.id, utility=ut) }}">{{ 'View' if locked else 'Table entry' }}</a></td></tr>
 {% endfor %}</table>
+{% if route %}
+<details style="margin-top:10px" {{ 'open' if not locked }}><summary><b>Progress by building</b> (reading route)</summary>
+<div class="tablewrap" style="margin-top:8px"><table><tr><th>Building</th>{% for ut in UTILITIES %}<th>{{ UTIL_LABEL[ut] }}</th>{% endfor %}</tr>
+{% for b in route %}<tr><td><b>{{ b.name }}</b></td>
+{% for ut in UTILITIES %}{% set d = b[ut] %}<td>{% if d[1] %}
+  {% if not locked and d[0] < d[1] %}<a href="{{ url_for('read', period=p.id, utility=ut, building=b.name) }}">{{ d[0] }} / {{ d[1] }}</a>{% else %}<span class="{{ 'ok' if d[0]==d[1] }}">{{ d[0] }} / {{ d[1] }}</span>{% endif %}
+{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</table></div></details>
+{% endif %}
 </div>
 
 {% if staff %}

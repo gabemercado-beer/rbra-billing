@@ -32,6 +32,24 @@
  <div><label>Reason</label><input name="reason" required></div>
 </div><button>Save adjustment</button></form></details>
 
+<h2 id="photos">Meter photos <span class="muted small">({{ photos|length }})</span></h2>
+<form method="post" action="{{ url_for('unit_photo_upload', uid=unit.id) }}" enctype="multipart/form-data" class="card toolbar">
+  <div><label>Add photo(s)</label><input type="file" name="photo" accept="image/*" capture="environment" multiple required></div>
+  <div><label>Meter</label><select name="utility"><option value="">General / other</option>{% for u in UTILITIES %}<option value="{{ u }}">{{ UTIL_LABEL[u] }}</option>{% endfor %}</select></div>
+  <div><label>Caption</label><input name="caption" placeholder="e.g. meter seal broken"></div>
+  <button>Upload</button>
+</form>
+{% if photos %}
+<div class="gallery">{% for ph in photos %}
+  <a href="{{ url_for('photo', rel=ph.path) }}" target="_blank" class="ph">
+    <img src="{{ url_for('photo', rel=ph.path) }}" loading="lazy" alt="meter photo">
+    <span>{% if ph.utility %}<b class="pill {{ ph.utility }}">{{ UTIL_LABEL[ph.utility] }}</b>{% endif %}
+      {{ ph.code or '' }}{% if ph.reading_value is not none %} · {{ ph.reading_value|num(3) }}{% endif %}<br>
+      <small>{{ (ph.taken_at or '')[:16] }} · {{ ph.taken_by or '' }}{% if ph.source == 'upload' %} · uploaded{% endif %}</small>
+      {% if ph.caption %}<br><small>{{ ph.caption }}</small>{% endif %}</span>
+  </a>{% endfor %}</div>
+{% else %}<p class="muted">No photos yet. Photos taken on the Read meters screen are saved here automatically.</p>{% endif %}
+
 <h2>Meter readings</h2>
 <div class="tablewrap"><table><tr><th>Month</th><th>Utility</th><th class="n">Previous</th><th class="n">Current</th><th class="n">Used</th><th>Photo</th><th>By</th></tr>
 {% for r in readings %}<tr><td>{{ r.code }}</td><td><span class="pill {{ r.utility }}">{{ UTIL_LABEL[r.utility] }}</span></td>

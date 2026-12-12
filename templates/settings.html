@@ -49,6 +49,19 @@
 <button>Save settings</button>
 </form>
 
+<form method="post" action="{{ url_for('buildings_save') }}" class="card" id="buildings">
+<h2 style="margin-top:0">Buildings</h2>
+<p class="small muted">The order here is the order used everywhere: the meter-reading route, unit lists, bills and reports. Renaming a building updates all its units. Tick "common" for the building that holds common-area meters (new units there default to common-area type).</p>
+<div class="tablewrap"><table><tr><th>Order</th><th>Name</th><th>Common areas</th><th class="n">Units</th><th>Remove</th></tr>
+{% for b in blds %}<tr><input type="hidden" name="bid" value="{{ b.id }}">
+<td><input name="order_{{ b.id }}" value="{{ b.sort_order }}" style="width:70px" inputmode="numeric"></td>
+<td><input name="name_{{ b.id }}" value="{{ b.name }}"></td>
+<td><input type="checkbox" name="common_{{ b.id }}" value="1" {{ 'checked' if b.is_common }}></td>
+<td class="n"><a href="{{ url_for('units', building=b.name) }}">{{ b.n }}</a></td>
+<td>{% if not b.n %}<input type="checkbox" name="del_{{ b.id }}" value="1">{% endif %}</td></tr>{% endfor %}
+<tr><td></td><td><input name="new_name" placeholder="add a building"></td><td colspan="3"></td></tr></table></div>
+<button>Save buildings</button></form>
+
 <div class="card" id="users">
 <h2 style="margin-top:0">Users</h2>
 <p class="small muted"><b>admin</b>: everything incl. settings and finalizing months. <b>staff</b>: units, readings, bills, payments, reports. <b>reader</b>: meter reading only.</p>

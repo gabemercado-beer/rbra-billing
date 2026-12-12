@@ -18,6 +18,7 @@
   <div class="unitname">{{ u.building }}-{{ u.unit_no }}</div>
   <div class="small muted">{{ u.resident_name or '' }} · meter {{ u[ut+'_meter'] }}</div>
   <div class="prev">Previous reading: <b id="prevtxt">{{ sel.prev|num(3) }}</b>{% if sel.avg %} · usual use ≈ {{ sel.avg|num }} {{ S[ut+'_unit'] }}{% endif %}
+    {% if last_photo %}<br><a href="{{ url_for('photo', rel=last_photo.path) }}" target="_blank">See last photo{% if last_photo.code %} ({{ last_photo.code }}){% endif %}</a>{% endif %}
     {% if r and r.curr_value is not none %}<br><span class="warn">Already read: {{ r.curr_value|num(3) }}. Saving replaces it.</span>{% endif %}</div>
 
   <label class="photo-btn" style="margin-top:12px">📷 Take / choose meter photo

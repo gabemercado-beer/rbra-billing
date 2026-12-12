@@ -18,7 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 import billing
-from db import (BASE_DIR, DATA_DIR, DB_PATH, PHOTO_DIR, UTIL_LABEL, UTILITIES, audit, connect, get_settings,
+from db import (UNIT_ORDER, UNIT_ORDER_U, building_names, ensure_building, BASE_DIR, DATA_DIR, DB_PATH, PHOTO_DIR, UTIL_LABEL, UTILITIES, audit, connect, get_settings,
                 init_db, now_str, setf)
 
 app = Flask(__name__, root_path=BASE_DIR, template_folder=os.path.join(BASE_DIR, "templates"),
@@ -256,9 +256,9 @@ def units():
     if q:
         sql += " AND (unit_no LIKE ? OR resident_name LIKE ? OR elec_meter LIKE ? OR water_meter LIKE ? OR gas_meter LIKE ?)"
         args += [f"%{q}%"] * 5
-    sql += " ORDER BY building, unit_no"
+    sql += f" ORDER BY {UNIT_ORDER}"
     rows = con.execute(sql, args).fetchall()
-    buildings = [r[0] for r in con.execute("SELECT DISTINCT building FROM units ORDER BY building")]
+    buildings = building_names(con)
     bals = billing.all_balances(con)
     return render_template("units.html", rows=rows, buildings=buildings, bals=bals, q=q, b=b, show=show)
 
@@ -291,7 +291,8 @@ def unit_edit(uid=None):
         vals["active"] = 1 if request.form.get("active") else 0
         if not vals["building"] or not vals["unit_no"]:
             flash("Building and unit number are required.", "error")
-            return render_template("unit_edit.html", unit=request.form)
+            return render_template("unit_edit.html", unit=request.form, buildings=building_names(con))
+        ensure_building(con, vals["building"])
         try:
             if unit:
                 con.execute("UPDATE units SET " + ", ".join(f"{k}=?" for k in vals) + " WHERE id=?",
@@ -305,10 +306,12 @@ def unit_edit(uid=None):
             con.commit()
         except sqlite3.IntegrityError:
             flash("That building and unit number already exists.", "error")
-            return render_template("unit_edit.html", unit=request.form)
+            return render_template("unit_edit.html", unit=request.form, buildings=building_names(con))
         flash("Unit saved.", "ok")
         return redirect(url_for("unit_view", uid=uid))
-    return render_template("unit_edit.html", unit=unit or {"active": 1, "kind": "residential"})
+    default = {"active": 1, "kind": "residential", "building": request.args.get("building", "")}
+    return render_template("unit_edit.html", unit=unit or default, buildings=building_names(con),
+                           common_buildings=[r[0] for r in con.execute("SELECT name FROM buildings WHERE is_common=1")])
 
 
 @app.route("/units/<int:uid>")
@@ -324,7 +327,10 @@ def unit_view(uid):
     bills = con.execute(
         """SELECT b.*, p.code, p.status FROM bills b JOIN periods p ON p.id=b.period_id
            WHERE b.unit_id=? ORDER BY p.code DESC""", (uid,)).fetchall()
-    return render_template("unit_view.html", unit=unit, ledger=led, open_items=open_items,
+    photos = con.execute(
+        """SELECT ph.*, p.code FROM photos ph LEFT JOIN periods p ON p.id=ph.period_id
+           WHERE ph.unit_id=? ORDER BY ph.taken_at DESC, ph.id DESC""", (uid,)).fetchall()
+    return render_template("unit_view.html", unit=unit, ledger=led, open_items=open_items, photos=photos,
                            readings=readings, bills=bills, bal=billing.balance(con, uid))
 
 
@@ -348,6 +354,37 @@ def unit_adjust(uid):
     return redirect(url_for("unit_view", uid=uid))
 
 
+def store_photo(file, unit, period_code, utility):
+    """Save an uploaded image under data/photos/<month>/<utility>/ and return its relative path."""
+    sub = os.path.join(period_code or "extra", utility or "general")
+    os.makedirs(os.path.join(PHOTO_DIR, sub), exist_ok=True)
+    fname = secure_filename(f"{unit['building']}-{unit['unit_no']}_{datetime.now():%Y%m%d%H%M%S%f}.jpg")
+    file.save(os.path.join(PHOTO_DIR, sub, fname))
+    return f"{sub}/{fname}".replace(os.sep, "/")
+
+
+@app.route("/units/<int:uid>/photos", methods=["POST"])
+@login_required()
+def unit_photo_upload(uid):
+    con = db()
+    unit = con.execute("SELECT * FROM units WHERE id=?", (uid,)).fetchone() or abort(404)
+    files = [f for f in request.files.getlist("photo") if f and f.filename]
+    if not files:
+        flash("Choose a photo first.", "error")
+        return redirect(url_for("unit_view", uid=uid) + "#photos")
+    ut = request.form.get("utility") or None
+    per = latest_open_period()
+    for f in files:
+        rel = store_photo(f, unit, per["code"] if per else None, ut)
+        con.execute("""INSERT INTO photos(unit_id, period_id, utility, path, caption, source, taken_by, taken_at)
+                       VALUES (?,?,?,?,?, 'upload', ?, ?)""",
+                    (uid, per["id"] if per else None, ut, rel, request.form.get("caption", ""), uname(), now_str()))
+    audit(con, uname(), "photo.upload", f"{unit_label(unit)}: {len(files)}")
+    con.commit()
+    flash(f"{len(files)} photo(s) added to {unit_label(unit)}.", "ok")
+    return redirect(url_for("unit_view", uid=uid) + "#photos")
+
+
 @app.route("/units/import", methods=["GET", "POST"])
 @login_required("admin")
 def units_import():
@@ -360,12 +397,15 @@ def units_import():
         reader = csv.DictReader(io.StringIO(text))
         con = db()
         added = updated = skipped = 0
+        new_buildings = []
         for row in reader:
             row = {(k or "").strip().lower(): (v or "") for k, v in row.items()}
             vals = unit_values(row)
             if not vals["building"] or not vals["unit_no"]:
                 skipped += 1
                 continue
+            if ensure_building(con, vals["building"]):
+                new_buildings.append(vals["building"])
             ex = con.execute("SELECT id FROM units WHERE building=? AND unit_no=?",
                              (vals["building"], vals["unit_no"])).fetchone()
             if ex:
@@ -380,7 +420,8 @@ def units_import():
                 added += 1
         audit(con, uname(), "units.import", f"added {added}, updated {updated}")
         con.commit()
-        flash(f"Import done: {added} added, {updated} updated, {skipped} skipped.", "ok")
+        flash(f"Import done: {added} added, {updated} updated, {skipped} skipped."
+              + (f" New buildings added to the list: {', '.join(new_buildings)}." if new_buildings else ""), "ok")
         return redirect(url_for("units"))
     return render_template("units_import.html", fields=UNIT_FIELDS)
 
@@ -391,9 +432,9 @@ def units_template():
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(UNIT_FIELDS)
-    w.writerow(["A", "101", "residential", "Juan Dela Cruz", "0917xxxxxxx", "juan@example.com",
-                "E-A101", "W-A101", "G-A101", "12345", "678", "90", "0", ""])
-    w.writerow(["A", "COMMON-1", "common", "Lobby & hallway lights", "", "", "E-ACOM1", "", "", "5000", "0", "0", "0", ""])
+    w.writerow(["Hamilton", "101", "residential", "Juan Dela Cruz", "0917xxxxxxx", "juan@example.com",
+                "E-HAM101", "W-HAM101", "G-HAM101", "12345", "678", "90", "0", ""])
+    w.writerow(["Common Areas", "Hamilton Hallway", "common", "Hamilton hallway lights", "", "", "E-HAMC1", "", "", "5000", "0", "0", "0", ""])
     return Response(out.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=units_template.csv"})
 
@@ -485,7 +526,19 @@ def period_view(pid):
                   COALESCE(SUM(current_charges),0) cur, COALESCE(SUM(penalty),0) pen, COALESCE(SUM(total_due),0) due
            FROM bills WHERE period_id=?""", (pid,)).fetchone()
     summary = session.pop(f"summary_{pid}", None)
-    return render_template("period_view.html", p=p, charges=charges, mains=mains, progress=progress,
+    # reading route progress per building
+    route = []
+    for b in building_names(con):
+        row = {"name": b}
+        for ut in UTILITIES:
+            m = con.execute(f"SELECT COUNT(*) FROM units WHERE active=1 AND building=? AND COALESCE({ut}_meter,'')!=''", (b,)).fetchone()[0]
+            d = con.execute(f"""SELECT COUNT(*) FROM readings r JOIN units u ON u.id=r.unit_id WHERE r.period_id=? AND r.utility=?
+                                AND r.curr_value IS NOT NULL AND u.active=1 AND u.building=? AND COALESCE(u.{ut}_meter,'')!=''""",
+                            (pid, ut, b)).fetchone()[0]
+            row[ut] = (d, m)
+        if any(row[ut][1] for ut in UTILITIES):
+            route.append(row)
+    return render_template("period_view.html", p=p, charges=charges, mains=mains, progress=progress, route=route,
                            totals=totals, summary=summary)
 
 
@@ -598,7 +651,7 @@ def reading_rows(pid, ut, building=""):
     if building:
         sql += " AND building=?"
         args.append(building)
-    units = con.execute(sql + " ORDER BY building, unit_no", args).fetchall()
+    units = con.execute(sql + f" ORDER BY {UNIT_ORDER}", args).fetchall()
     rmap = {r["unit_id"]: r for r in con.execute("SELECT * FROM readings WHERE period_id=? AND utility=?", (pid, ut))}
     out = []
     for u in units:
@@ -667,7 +720,7 @@ def readings_grid(pid):
         flash(f"{n} readings saved.", "ok")
         return redirect(request.url)
     p, rows = reading_rows(pid, ut, building)
-    buildings = [r[0] for r in con.execute("SELECT DISTINCT building FROM units WHERE active=1 ORDER BY building")]
+    buildings = building_names(con)
     spike = setf(get_settings(con), "spike_factor", 3)
     return render_template("readings_grid.html", p=p, ut=ut, rows=rows, buildings=buildings,
                            building=building, spike=spike)
@@ -699,11 +752,7 @@ def read():
         photo_rel = None
         f = request.files.get("photo")
         if f and f.filename:
-            sub = os.path.join(p["code"], ut)
-            os.makedirs(os.path.join(PHOTO_DIR, sub), exist_ok=True)
-            fname = secure_filename(f"{unit['building']}-{unit['unit_no']}_{datetime.now():%Y%m%d%H%M%S}.jpg")
-            f.save(os.path.join(PHOTO_DIR, sub, fname))
-            photo_rel = f"{p['code']}/{ut}/{fname}"
+            photo_rel = store_photo(f, unit, p["code"], ut)
         try:
             cons = save_reading(p["id"], unit, ut, curr, prev=fnum(request.form.get("prev")), photo=photo_rel,
                                 ocr_value=request.form.get("ocr_value") or None,
@@ -712,6 +761,9 @@ def read():
         except ValueError as e:
             flash(str(e), "error")
             return redirect(url_for("read", period=p["id"], utility=ut, building=building))
+        if photo_rel:
+            con.execute("""INSERT INTO photos(unit_id, period_id, utility, reading_value, path, source, taken_by, taken_at)
+                           VALUES (?,?,?,?,?, 'reading', ?, ?)""", (uid, p["id"], ut, curr, photo_rel, uname(), now_str()))
         audit(con, uname(), "reading.capture", f"{p['code']} {ut} {unit_label(unit)} = {curr}")
         con.commit()
         flash(f"Saved {unit_label(unit)}: {num(curr)} (used {num(cons)}).", "ok")
@@ -731,11 +783,17 @@ def read():
             sel = next((r for r in rows[idx + 1:] if r in pending), pending[0])
         else:
             sel = pending[0]
-    buildings = [r[0] for r in con.execute("SELECT DISTINCT building FROM units WHERE active=1 ORDER BY building")]
+    buildings = building_names(con)
     s = get_settings(con)
     ai_on = s.get("ai_ocr_enabled") == "1" and bool(s.get("anthropic_api_key") or os.environ.get("ANTHROPIC_API_KEY"))
     periods_open = con.execute("SELECT * FROM periods WHERE status!='finalized' ORDER BY code DESC").fetchall()
-    return render_template("read.html", p=p, ut=ut, rows=rows, sel=sel, done=done, pending=pending,
+    last_photo = None
+    if sel:
+        last_photo = con.execute(
+            """SELECT ph.*, pe.code FROM photos ph LEFT JOIN periods pe ON pe.id=ph.period_id
+               WHERE ph.unit_id=? AND (ph.utility=? OR ph.utility IS NULL) ORDER BY ph.taken_at DESC LIMIT 1""",
+            (sel["unit"]["id"], ut)).fetchone()
+    return render_template("read.html", p=p, ut=ut, rows=rows, sel=sel, done=done, pending=pending, last_photo=last_photo,
                            buildings=buildings, building=building, ai_on=ai_on,
                            spike=setf(s, "spike_factor", 3), periods_open=periods_open)
 
@@ -771,7 +829,7 @@ def bill_context(bill_ids=None, period_id=None):
     if bill_ids:
         rows = con.execute(sql + f" WHERE b.id IN ({','.join('?' * len(bill_ids))})", bill_ids).fetchall()
     else:
-        rows = con.execute(sql + " WHERE b.period_id=? ORDER BY u.building, u.unit_no", (period_id,)).fetchall()
+        rows = con.execute(sql + f" WHERE b.period_id=? ORDER BY {UNIT_ORDER_U}", (period_id,)).fetchall()
     out = []
     for b in rows:
         rd = {r["utility"]: r for r in con.execute("SELECT * FROM readings WHERE period_id=? AND unit_id=?",
@@ -784,11 +842,21 @@ def bill_context(bill_ids=None, period_id=None):
 @login_required("staff")
 def period_bills(pid):
     p = get_period(pid)
-    rows = db().execute(
-        """SELECT b.*, u.building, u.unit_no, u.resident_name, u.kind FROM bills b JOIN units u ON u.id=b.unit_id
-           WHERE b.period_id=? ORDER BY u.building, u.unit_no""", (pid,)).fetchall()
+    building = request.args.get("building", "")
+    sql = """SELECT b.*, u.building, u.unit_no, u.resident_name, u.kind FROM bills b JOIN units u ON u.id=b.unit_id
+             WHERE b.period_id=?"""
+    args = [pid]
+    if building:
+        sql += " AND u.building=?"
+        args.append(building)
+    rows = db().execute(sql + " ORDER BY " + UNIT_ORDER_U, args).fetchall()
     bals = billing.all_balances(db())
-    return render_template("period_bills.html", p=p, rows=rows, bals=bals)
+    by_building = db().execute(
+        """SELECT u.building, COUNT(*) n, SUM(b.current_charges) cur, SUM(b.total_due) due FROM bills b
+           JOIN units u ON u.id=b.unit_id WHERE b.period_id=? GROUP BY u.building ORDER BY bord(u.building)""",
+        (pid,)).fetchall()
+    return render_template("period_bills.html", p=p, rows=rows, bals=bals, building=building,
+                           buildings=building_names(db()), by_building=by_building)
 
 
 @app.route("/bills/<int:bid>")
@@ -846,7 +914,7 @@ def payment_new():
         if request.form.get("then") == "receipt":
             return redirect(url_for("payment_receipt", pay_id=cur.lastrowid))
         return redirect(url_for("payment_new"))
-    units = con.execute("SELECT * FROM units WHERE active=1 ORDER BY building, unit_no").fetchall()
+    units = con.execute(f"SELECT * FROM units WHERE active=1 ORDER BY {UNIT_ORDER}").fetchall()
     bals = billing.all_balances(con)
     sel = int(request.args["unit"]) if request.args.get("unit") else None
     return render_template("payment_new.html", units=units, bals=bals, sel=sel)
@@ -875,7 +943,12 @@ def payment_receipt(pay_id):
 @login_required("staff")
 def reports():
     con = db()
-    units = con.execute("SELECT * FROM units ORDER BY building, unit_no").fetchall()
+    building = request.args.get("building", "")
+    if building:
+        units = con.execute(f"SELECT * FROM units WHERE building=? ORDER BY {UNIT_ORDER}", (building,)).fetchall()
+    else:
+        units = con.execute(f"SELECT * FROM units ORDER BY {UNIT_ORDER}").fetchall()
+    per_building = {}
     buckets = {"current": 0.0, "1-30": 0.0, "31-60": 0.0, "61-90": 0.0, "90+": 0.0}
     debtors = []
     for u in units:
@@ -890,6 +963,10 @@ def reports():
             row["total"] += it["outstanding"]
             row["oldest"] = max(row["oldest"], it["days_overdue"])
         debtors.append(row)
+        pb = per_building.setdefault(u["building"], {"units": 0, "total": 0.0, "overdue": 0.0})
+        pb["units"] += 1
+        pb["total"] += row["total"]
+        pb["overdue"] += row["total"] - row["b"]["current"]
     debtors.sort(key=lambda r: -r["total"])
     per_period = con.execute(
         """SELECT p.code, p.due_date, p.status, COUNT(b.id) n, COALESCE(SUM(b.elec_amount),0) e,
@@ -903,7 +980,9 @@ def reports():
     payables = con.execute(
         """SELECT pc.*, p.code FROM provider_charges pc JOIN periods p ON p.id=pc.period_id
            WHERE pc.amount>0 ORDER BY p.code DESC, pc.utility""").fetchall()
-    return render_template("reports.html", buckets=buckets, debtors=debtors, per_period=per_period,
+    order = building_names(con)
+    per_building = sorted(per_building.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 999)
+    return render_template("reports.html", building=building, buildings=order, per_building=per_building, buckets=buckets, debtors=debtors, per_period=per_period,
                            monthly_collections=monthly_collections, payables=payables)
 
 
@@ -922,18 +1001,18 @@ def csv_response(name, header, rows):
 def export(what):
     con = db()
     queries = {
-        "units": "SELECT * FROM units ORDER BY building, unit_no",
+        "units": f"SELECT * FROM units ORDER BY {UNIT_ORDER}",
         "payments": """SELECT p.id, u.building, u.unit_no, p.pay_date, p.amount, p.method, p.reference, p.note,
                        p.received_by, p.voided, p.void_reason FROM payments p JOIN units u ON u.id=p.unit_id ORDER BY p.pay_date""",
         "readings": """SELECT pe.code, u.building, u.unit_no, r.utility, r.prev_value, r.curr_value, r.consumption,
                        r.ocr_value, r.ocr_source, r.photo, r.read_by, r.read_at, r.note
                        FROM readings r JOIN units u ON u.id=r.unit_id JOIN periods pe ON pe.id=r.period_id
-                       ORDER BY pe.code, u.building, u.unit_no, r.utility""",
+                       ORDER BY pe.code, """ + UNIT_ORDER_U + ", r.utility",
         "bills": """SELECT pe.code, b.bill_no, u.building, u.unit_no, u.resident_name, b.elec_cons, b.elec_amount,
                     b.water_cons, b.water_amount, b.gas_cons, b.gas_amount, b.common_share, b.current_charges,
                     b.prev_balance, b.penalty, b.total_due, pe.status
                     FROM bills b JOIN units u ON u.id=b.unit_id JOIN periods pe ON pe.id=b.period_id
-                    ORDER BY pe.code, u.building, u.unit_no""",
+                    ORDER BY pe.code, """ + UNIT_ORDER_U,
         "balances": None,
     }
     if what not in queries:
@@ -941,7 +1020,7 @@ def export(what):
     if what == "balances":
         bals = billing.all_balances(con)
         rows = [(u["building"], u["unit_no"], u["resident_name"], bals.get(u["id"], 0))
-                for u in con.execute("SELECT * FROM units ORDER BY building, unit_no")]
+                for u in con.execute(f"SELECT * FROM units ORDER BY {UNIT_ORDER}")]
         return csv_response("balances.csv", ["building", "unit_no", "resident", "balance"], rows)
     cur = con.execute(queries[what])
     pid = request.args.get("period")
@@ -996,8 +1075,43 @@ def settings():
         flash("Settings saved.", "ok")
         return redirect(url_for("settings"))
     users = con.execute("SELECT * FROM users ORDER BY username").fetchall()
+    blds = con.execute("""SELECT b.*, (SELECT COUNT(*) FROM units u WHERE u.building=b.name) n
+                          FROM buildings b ORDER BY sort_order, name""").fetchall()
     log = con.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT 50").fetchall()
-    return render_template("settings.html", users=users, log=log)
+    return render_template("settings.html", users=users, log=log, blds=blds)
+
+
+@app.route("/buildings", methods=["POST"])
+@login_required("admin")
+def buildings_save():
+    con = db()
+    f = request.form
+    for bid in f.getlist("bid"):
+        row = con.execute("SELECT * FROM buildings WHERE id=?", (bid,)).fetchone()
+        if not row:
+            continue
+        if f.get(f"del_{bid}"):
+            if con.execute("SELECT COUNT(*) FROM units WHERE building=?", (row["name"],)).fetchone()[0]:
+                flash(f"{row['name']} still has units, so it was not removed.", "error")
+            else:
+                con.execute("DELETE FROM buildings WHERE id=?", (bid,))
+            continue
+        name = (f.get(f"name_{bid}") or "").strip() or row["name"]
+        order = int(fnum(f.get(f"order_{bid}"), row["sort_order"]))
+        common = 1 if f.get(f"common_{bid}") else 0
+        if name != row["name"]:
+            if con.execute("SELECT 1 FROM buildings WHERE name=? AND id!=?", (name, bid)).fetchone():
+                flash(f"There is already a building called {name}.", "error")
+                continue
+            con.execute("UPDATE units SET building=? WHERE building=?", (name, row["name"]))
+        con.execute("UPDATE buildings SET name=?, sort_order=?, is_common=? WHERE id=?", (name, order, common, bid))
+    new = (f.get("new_name") or "").strip()
+    if new:
+        ensure_building(con, new)
+    audit(con, uname(), "buildings.update")
+    con.commit()
+    flash("Buildings saved.", "ok")
+    return redirect(url_for("settings") + "#buildings")
 
 
 @app.route("/users", methods=["POST"])

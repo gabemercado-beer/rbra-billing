@@ -116,6 +116,20 @@ CREATE TABLE IF NOT EXISTS adjustments (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS buildings (
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
+  is_common INTEGER NOT NULL DEFAULT 0
+);
+
+-- Every meter photo ever taken or uploaded, kept on the unit's record
+CREATE TABLE IF NOT EXISTS photos (
+  id INTEGER PRIMARY KEY, unit_id INTEGER NOT NULL REFERENCES units(id),
+  period_id INTEGER REFERENCES periods(id), utility TEXT, reading_value REAL,
+  path TEXT NOT NULL, caption TEXT, source TEXT DEFAULT 'reading',
+  taken_by TEXT, taken_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ix_photos_unit ON photos(unit_id, taken_at);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, username TEXT, action TEXT, detail TEXT
 );
@@ -152,6 +166,9 @@ DEFAULT_SETTINGS = {
 }
 
 
+DEFAULT_BUILDINGS = ["Hamilton", "Hackett", "Forbes", "Halsema", "Ogilby", "Prime Bishop", "Common Areas"]
+
+
 def now_str():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -161,9 +178,46 @@ def connect():
     os.makedirs(PHOTO_DIR, exist_ok=True)
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
+    # bord(name): building's position in the configured list (unknown buildings sort last)
+    # nat(text):  natural sort key so unit 2 < 10 < 101
+    order = {}
+    try:
+        order = {r[0]: r[1] for r in con.execute("SELECT name, sort_order FROM buildings")}
+    except sqlite3.OperationalError:
+        pass
+    con.create_function("bord", 1, lambda n: order.get(n, 10_000), deterministic=True)
+    con.create_function("nat", 1, _natkey, deterministic=True)
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA journal_mode = WAL")
     return con
+
+
+def _natkey(text):
+    import re
+    return re.sub(r"\d+", lambda m: m.group(0).zfill(8), str(text or "").upper())
+
+
+UNIT_ORDER = "bord(building), building, nat(unit_no)"
+UNIT_ORDER_U = "bord(u.building), u.building, nat(u.unit_no)"
+
+
+def building_names(con, include_units=True):
+    names = [r["name"] for r in con.execute("SELECT name FROM buildings ORDER BY sort_order, name")]
+    if include_units:
+        for r in con.execute("SELECT DISTINCT building FROM units ORDER BY building"):
+            if r[0] and r[0] not in names:
+                names.append(r[0])
+    return names
+
+
+def ensure_building(con, name):
+    """Add a building to the list (at the end) if it isn't there yet. Returns True if added."""
+    if not name or con.execute("SELECT 1 FROM buildings WHERE name=?", (name,)).fetchone():
+        return False
+    nxt = con.execute("SELECT COALESCE(MAX(sort_order),0)+10 FROM buildings").fetchone()[0]
+    con.execute("INSERT INTO buildings(name, sort_order, is_common) VALUES (?,?,?)",
+                (name, nxt, 1 if "common" in name.lower() else 0))
+    return True
 
 
 def init_db():
@@ -171,6 +225,17 @@ def init_db():
     con.executescript(SCHEMA)
     for k, v in DEFAULT_SETTINGS.items():
         con.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+    if con.execute("SELECT COUNT(*) FROM buildings").fetchone()[0] == 0:
+        for i, name in enumerate(DEFAULT_BUILDINGS):
+            con.execute("INSERT INTO buildings(name, sort_order, is_common) VALUES (?,?,?)",
+                        (name, (i + 1) * 10, 1 if name == "Common Areas" else 0))
+    for r in con.execute("SELECT DISTINCT building FROM units").fetchall():
+        ensure_building(con, r[0])
+    # older databases: copy reading photos into the photo history once
+    con.execute("""INSERT INTO photos(unit_id, period_id, utility, reading_value, path, source, taken_by, taken_at)
+                   SELECT r.unit_id, r.period_id, r.utility, r.curr_value, r.photo, 'reading', r.read_by, r.read_at
+                   FROM readings r WHERE r.photo IS NOT NULL AND r.photo != ''
+                   AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.path = r.photo)""")
     con.commit()
     con.close()
 

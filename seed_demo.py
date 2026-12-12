@@ -1,4 +1,4 @@
-"""Fill a fresh database with demo data (125 units in 5 buildings + 11 common-area meters).
+"""Fill a fresh database with demo data (125 units in 5 buildings + 11 common-area meters; Prime Bishop left empty).
 
     python seed_demo.py            -> creates data in ./data-demo  (run the app with RBRA_DATA_DIR=data-demo)
 Never run this against your real data folder.
@@ -17,16 +17,19 @@ con.execute("INSERT INTO users(username, full_name, pw_hash, role) VALUES ('admi
 con.execute("INSERT INTO users(username, full_name, pw_hash, role) VALUES ('reader','Meter Reader',?, 'reader')", (generate_password_hash("reader123"),))
 first = ["Ana", "Ben", "Carla", "Dan", "Ella", "Felix", "Gina", "Hugo", "Ines", "Jon", "Kara", "Leo"]
 last = ["Santos", "Reyes", "Cruz", "Bautista", "Garcia", "Mendoza", "Torres", "Flores", "Ramos", "Navarro"]
-for b in "ABCDE":
+BLDGS = ["Hamilton", "Hackett", "Forbes", "Halsema", "Ogilby"]
+for b in BLDGS:
+    code = b[:3].upper()
     for i in range(25):
         no = f"{(i // 5) + 1}{(i % 5) + 1:02d}"
         con.execute("""INSERT INTO units(building, unit_no, kind, resident_name, contact, elec_meter, water_meter, gas_meter,
                        elec_initial, water_initial, gas_initial) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                     (b, no, "residential", f"{random.choice(first)} {random.choice(last)}", f"0917{random.randint(1000000, 9999999)}",
-                     f"E-{b}{no}", f"W-{b}{no}", f"G-{b}{no}", random.randint(1000, 20000), random.randint(50, 900), random.randint(10, 300)))
-    for c in range(2 if b != "E" else 3):
+                     f"E-{code}{no}", f"W-{code}{no}", f"G-{code}{no}", random.randint(1000, 20000), random.randint(50, 900), random.randint(10, 300)))
+    for c in range(2 if b != "Ogilby" else 3):
         con.execute("INSERT INTO units(building, unit_no, kind, resident_name, elec_meter, elec_initial) VALUES (?,?,?,?,?,?)",
-                    (b, f"COMMON-{c + 1}", "common", "Hallway / pump", f"E-{b}C{c + 1}", random.randint(5000, 30000)))
+                    ("Common Areas", f"{b} {['Hallway', 'Water pump', 'Gate'][c]}", "common", f"{b} common area",
+                     f"E-{code}C{c + 1}", random.randint(5000, 30000)))
 con.commit()
 
 def make_period(code, rd, bd, dd, beneco, bawadi, gas):
@@ -59,6 +62,6 @@ for b in con.execute("SELECT * FROM bills WHERE period_id=?", (p1,)).fetchall():
                     (b["unit_id"], f"2027-01-{random.randint(8, 20):02d}", b["total_due"], random.choice(["Cash", "Bank transfer", "GCash"]), "demo"))
 con.commit()
 p2 = make_period("2027-02", "2027-01-26", "2027-02-05", "2027-02-20", 398500, 8000, 41000)
-con.execute("DELETE FROM readings WHERE period_id=? AND unit_id IN (SELECT id FROM units WHERE building='E' AND unit_no LIKE '5%')", (p2,))
+con.execute("DELETE FROM readings WHERE period_id=? AND unit_id IN (SELECT id FROM units WHERE building='Ogilby' AND unit_no LIKE '5%')", (p2,))
 con.commit()
 print("Demo data created in", db.DATA_DIR, "\nSign in with admin / admin123 (or reader / reader123).")

@@ -28,4 +28,4 @@ The RBRA icon now opens straight to meter reading.
 * Your data stays on the office computer:
   Windows `%LOCALAPPDATA%\RBRA Billing`, Mac `~/Library/Application Support/RBRA Billing`.
   Upgrading or uninstalling does not delete it. Use **Settings → Download database backup** monthly.
-* To update: run the new installer (Windows) or replace the app in Applications (Mac). Your data is kept.
+* **To update:** close the RBRA Billing window, then run the new installer (Windows) or drag the new app into Applications and choose Replace (Mac). Your data is kept.

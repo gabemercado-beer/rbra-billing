@@ -2,6 +2,11 @@
 <h1>Bills · {{ p.code }} <span class="pill {{ p.status }}">{{ p.status }}</span></h1>
 <p class="toolbar"><a class="btn sec" href="{{ url_for('period_view', pid=p.id) }}">← back to month</a>
 <a class="btn sec" href="{{ url_for('period_print', pid=p.id, skip_common=1) }}" target="_blank">Print all</a></p>
+<div class="tablewrap"><table><tr><th>Building</th><th class="n">Bills</th><th class="n">Current charges</th><th class="n">Total due</th><th></th></tr>
+{% for r in by_building %}<tr class="{{ 'flag' if r.building == building }}"><td><a href="{{ url_for('period_bills', pid=p.id, building=r.building) }}"><b>{{ r.building }}</b></a></td><td class="n">{{ r.n }}</td><td class="n">{{ r.cur|money }}</td><td class="n">{{ r.due|money }}</td>
+<td><a class="small" href="{{ url_for('period_print', pid=p.id, building=r.building, skip_common=1) }}" target="_blank">print this building</a></td></tr>{% endfor %}
+</table></div>
+{% if building %}<p><b>Showing {{ building }}</b> · <a href="{{ url_for('period_bills', pid=p.id) }}">show all buildings</a></p>{% endif %}
 <div class="tablewrap"><table>
 <tr><th>Unit</th><th>Resident</th><th class="n">Elec</th><th class="n">Water</th><th class="n">LPG</th><th class="n">Common</th><th class="n">Current</th><th class="n">Prev bal.</th><th class="n">Penalty</th><th class="n">Total due</th><th class="n">Balance now</th><th></th></tr>
 {% for b in rows %}<tr class="{{ 'flag' if b.flags }}">

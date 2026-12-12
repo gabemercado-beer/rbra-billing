@@ -1,13 +1,13 @@
-:root{--bg:#f5f6f8;--card:#fff;--ink:#1d2433;--mute:#667085;--line:#e4e7ec;--pri:#1f5f8b;--pri2:#174a6d;--ok:#1a7f4b;--warn:#b54708;--bad:#b42318;--elec:#c58a00;--water:#1e7fc2;--gas:#c2410c}
+:root{--bg:#f3f5f2;--card:#fff;--ink:#1f2a27;--mute:#64736d;--line:#e1e7e3;--pri:#2f5d50;--pri2:#244a40;--weave1:#9e3b2f;--weave2:#f1e6d0;--ok:#1a7f4b;--warn:#b54708;--bad:#b42318;--elec:#c58a00;--water:#1e7fc2;--gas:#c2410c}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 a{color:var(--pri)}
-header.top{background:var(--pri);color:#fff;display:flex;align-items:center;gap:12px;padding:0 16px;min-height:52px;position:sticky;top:0;z-index:10}
+header.top{background:linear-gradient(180deg,#30604f,#284f45);color:#fff;display:flex;align-items:center;gap:12px;padding:0 16px;min-height:52px;position:sticky;top:0;z-index:10}
 header.top .brand{font-weight:700;color:#fff;text-decoration:none;white-space:nowrap}
 header.top nav{display:flex;gap:2px;flex-wrap:wrap;flex:1}
-header.top nav a{color:#dbe8f3;text-decoration:none;padding:15px 10px;font-size:14px}
+header.top nav a{color:#d9e7e1;text-decoration:none;padding:15px 10px;font-size:14px}
 header.top nav a:hover,header.top nav a.on{color:#fff;background:var(--pri2)}
-header.top .who{font-size:13px;color:#cfe0ee;white-space:nowrap}
+header.top .who{font-size:13px;color:#cfe0d8;white-space:nowrap}
 header.top .who a{color:#fff}
 #navtoggle{display:none;background:none;border:0;color:#fff;font-size:24px;margin-left:auto}
 main{max-width:1200px;margin:0 auto;padding:16px}
@@ -62,7 +62,7 @@ input.cell{width:120px;text-align:right}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .chip{border:1px solid var(--pri);color:var(--pri);background:#fff;border-radius:20px;padding:5px 12px;font-weight:600;cursor:pointer}
 .chip.best{background:var(--pri);color:#fff}
-.photo-btn{display:block;text-align:center;padding:22px;border:2px dashed #9fb3c8;border-radius:10px;background:#f2f7fb;color:var(--pri);font-weight:700;font-size:17px;cursor:pointer}
+.photo-btn{display:block;text-align:center;padding:22px;border:2px dashed #9db8ad;border-radius:10px;background:#eef4f1;color:var(--pri);font-weight:700;font-size:17px;cursor:pointer}
 .photo-btn input{display:none}
 .unitlist{display:flex;flex-wrap:wrap;gap:6px}
 .unitlist a{padding:5px 9px;border-radius:6px;font-size:13px;text-decoration:none;border:1px solid var(--line);background:#fff;color:var(--ink)}
@@ -92,3 +92,30 @@ input.cell{width:120px;text-align:right}
 .bill table th,.bill table td{padding:5px 6px}
 .bill .total td{font-weight:800;font-size:17px;border-top:2px solid var(--ink)}
 .bill .head{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:12px}
+
+.gallery{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));margin-bottom:14px}
+.gallery .ph{display:block;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden;text-decoration:none;color:var(--ink);font-size:13px}
+.gallery img{width:100%;height:130px;object-fit:cover;display:block;background:#eee}
+.gallery span{display:block;padding:6px 8px}
+
+/* --- Baguio touches: pine green, highland mist, a thin Cordillera weave band, pine motif --- */
+h1,h2{letter-spacing:-.01em}
+h1{font-weight:750}
+header.top{position:sticky;box-shadow:0 1px 0 rgba(0,0,0,.05)}
+header.top::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:4px;
+  background:repeating-linear-gradient(90deg,var(--weave1) 0 10px,var(--weave2) 10px 14px,#1f2a27 14px 20px,var(--weave2) 20px 24px);opacity:.8}
+.brand{display:flex;align-items:center;gap:8px}
+.brand svg{width:22px;height:22px}
+.brand small{display:block;font-weight:400;font-size:11px;color:#bcd3c9;letter-spacing:.06em;text-transform:uppercase;margin-top:-2px}
+main{padding-top:22px}
+.card{border-radius:12px;box-shadow:0 1px 2px rgba(31,42,39,.04)}
+.stat .v{color:var(--pri2)}
+.hero{background:url(/static/baguio.svg) center bottom/cover no-repeat;height:230px;margin:-22px -16px 0}
+.auth-card{position:relative;margin:-36px auto 30px!important}
+.auth-card h1{display:flex;align-items:center;gap:10px}
+.auth-card .tag{color:var(--mute);font-size:13px;margin-top:-8px}
+footer.foot{max-width:1200px;margin:10px auto 26px;padding:0 16px;color:#93a39c;font-size:12px;display:flex;align-items:center;gap:6px}
+footer.foot svg{width:12px;height:12px;fill:#93a39c}
+.pill.finalized{background:#e5f1ea;color:#2f6b4f}
+@media (max-width:820px){.hero{height:180px;margin:-22px -10px 0}.auth-card{margin-top:-28px!important}}
+@media print{footer.foot{display:none}}

@@ -2,7 +2,9 @@
 <h1>{{ 'Edit unit' if unit.id else 'Add unit' }}</h1>
 <form method="post" class="card">
 <div class="form-row">
-  <div><label>Building *</label><input name="building" value="{{ unit.building or '' }}" required></div>
+  <div><label>Building * <a class="small" href="{{ url_for('settings') }}#buildings">(edit list)</a></label>
+    <select name="building" id="bsel" required><option value="">Choose…</option>
+    {% for b in buildings %}<option {{ 'selected' if b == unit.building }}>{{ b }}</option>{% endfor %}</select></div>
   <div><label>Unit no. *</label><input name="unit_no" value="{{ unit.unit_no or '' }}" required></div>
   <div><label>Type</label><select name="kind"><option value="residential">Residential</option><option value="common" {{ 'selected' if unit.kind=='common' }}>Common area</option></select></div>
 </div>
@@ -30,3 +32,10 @@
 </div>
 <button>Save</button> <a class="btn sec" href="{{ url_for('units') }}">Cancel</a>
 </form>{% endblock %}
+{% block scripts %}<script>
+const commons = {{ (common_buildings or [])|tojson }};
+document.getElementById('bsel').addEventListener('change', e => {
+  const k = document.querySelector('select[name=kind]');
+  if (commons.includes(e.target.value)) k.value = 'common';
+});
+</script>{% endblock %}

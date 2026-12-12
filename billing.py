@@ -156,7 +156,7 @@ def compute_period(con, period_id):
     if period["status"] == "finalized":
         raise ValueError("This period is finalized and locked.")
 
-    units = con.execute("SELECT * FROM units WHERE active = 1 ORDER BY building, unit_no").fetchall()
+    units = con.execute("SELECT * FROM units WHERE active = 1 ORDER BY bord(building), building, nat(unit_no)").fetchall()
     readings = {}
     for r in con.execute("SELECT * FROM readings WHERE period_id = ?", (period_id,)):
         readings[(r["unit_id"], r["utility"])] = r

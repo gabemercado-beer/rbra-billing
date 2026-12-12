@@ -120,7 +120,7 @@ def main():
     root.title("RBRA Billing")
     root.configure(bg="white")
     root.resizable(False, False)
-    blue = "#1f5f8b"
+    blue = "#2f5d50"
 
     tk.Label(root, text="RBRA Billing is running", font=("Helvetica", 17, "bold"), fg=blue, bg="white").pack(padx=24, pady=(18, 2))
     tk.Label(root, text="Keep this window open (you can minimize it).", font=("Helvetica", 11), fg="#667085", bg="white").pack()

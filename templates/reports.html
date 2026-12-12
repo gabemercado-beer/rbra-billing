@@ -6,6 +6,11 @@
 <a class="btn sec" href="{{ url_for('export', what='payments') }}">All payments CSV</a></div>
 
 <h2>Receivables aging</h2>
+<form class="toolbar"><div><label>Building</label><select name="building" onchange="this.form.submit()"><option value="">All buildings</option>{% for b in buildings %}<option {{ 'selected' if b==building }}>{{ b }}</option>{% endfor %}</select></div></form>
+{% if per_building and not building %}
+<div class="tablewrap"><table><tr><th>Building</th><th class="n">Units with balance</th><th class="n">Overdue</th><th class="n">Total outstanding</th></tr>
+{% for name, v in per_building %}<tr><td><a href="{{ url_for('reports', building=name) }}">{{ name }}</a></td><td class="n">{{ v.units }}</td><td class="n {{ 'bad' if v.overdue > 0 }}">{{ v.overdue|money }}</td><td class="n">{{ v.total|money }}</td></tr>{% endfor %}
+</table></div>{% endif %}
 <div class="grid">{% for k, v in buckets.items() %}<div class="card stat"><div class="l">{{ 'Not yet due' if k=='current' else k ~ ' days overdue' }}</div><div class="v {{ 'bad' if k!='current' and v>0 }}">{{ v|money }}</div></div>{% endfor %}</div>
 <div class="tablewrap"><table>
 <tr><th>Unit</th><th>Resident</th><th>Contact</th><th class="n">Not due</th><th class="n">1-30</th><th class="n">31-60</th><th class="n">61-90</th><th class="n">90+</th><th class="n">Total</th></tr>
