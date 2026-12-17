@@ -695,7 +695,10 @@ def period_reopen(pid):
     con = db()
     p = get_period(pid)
     later = con.execute("SELECT code FROM periods WHERE code > ? AND status='finalized'", (p["code"],)).fetchone()
-    if later:
+    if p["imported"]:
+        flash("This month was imported from the old spreadsheets and stays as printed. "
+              "Correct it with an adjustment on the account instead.", "error")
+    elif later:
         flash("Only the most recent finalized month can be reopened.", "error")
     else:
         con.execute("UPDATE periods SET status='computed', finalized_at=NULL WHERE id=?", (pid,))

@@ -249,6 +249,7 @@ MIGRATIONS = [
     ("bills", "imported", "INTEGER NOT NULL DEFAULT 0"),
     ("bills", "source", "TEXT"),             # imported: workbook and tab it came from
     ("payments", "imported", "INTEGER NOT NULL DEFAULT 0"),
+    ("adjustments", "imported", "INTEGER NOT NULL DEFAULT 0"),
     ("units", "covers", "TEXT"),             # unit numbers billed together on this account, e.g. "101, 103"
 ]
 

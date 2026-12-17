@@ -111,7 +111,7 @@
  {% if p.status == 'computed' %}
  <form method="post" action="{{ url_for('period_finalize', pid=p.id) }}" onsubmit="return confirm('Finalize {{ p.code }}? Bills are issued to residents and the month becomes read-only.')" style="margin-top:12px">
  <button>Finalize and issue bills</button> <span class="small muted">Bills are recomputed with the latest payments, then locked.</span></form>
- {% elif locked %}
+ {% elif locked and not p.imported %}
  <details style="margin-top:12px"><summary class="small">Reopen this month for corrections</summary>
  <form method="post" action="{{ url_for('period_reopen', pid=p.id) }}" class="toolbar" style="margin-top:8px"><input name="reason" placeholder="reason (logged)" required><button class="bad small">Reopen</button></form></details>
  {% endif %}
