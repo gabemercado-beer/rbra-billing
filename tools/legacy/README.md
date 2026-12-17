@@ -10,7 +10,7 @@ into the app's history so each account opens at the Total Amount Due on its last
    writes `accounts.json`, `mapping.csv` (workbook → account), `exceptions.csv` (what needs a look)
    and `periods.csv` (rates posted each month). Copies and samples to skip, and combined units,
    are listed at the top of the script.
-3. **Import:** from the repository root,
+3. **Import:** easiest in the app: Settings → Old system history → upload `accounts.json`. Or from the repository root,
    `RBRA_DATA_DIR=<data dir> python tools/legacy/import_legacy.py out/accounts.json`
    Use `--replace` to load a corrected dataset again; months billed in the app are never touched.
 

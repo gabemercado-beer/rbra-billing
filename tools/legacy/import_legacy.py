@@ -26,14 +26,18 @@ def day_before(d):
     return (datetime.date.fromisoformat(d) - datetime.timedelta(days=1)).isoformat()
 
 
-def main(path, replace=False):
-    data = json.load(open(path, encoding='utf-8'))
-    db.init_db()
-    con = db.connect()
+class ImportRefused(ValueError):
+    pass
+
+
+def run_import(con, data, replace=False, user='import'):
+    """Load the dataset in one transaction. Raises ImportRefused (nothing written) when it can't."""
+    if not isinstance(data, dict) or 'accounts' not in data or 'periods' not in data:
+        raise ImportRefused('This is not the old-system history file (accounts.json).')
     with con:
         if con.execute("SELECT COUNT(*) FROM periods WHERE imported=1").fetchone()[0]:
             if not replace:
-                sys.exit('History was already imported. Run again with --replace to load it afresh.')
+                raise ImportRefused('History was already imported. Tick "replace" to load it afresh.')
             con.execute("DELETE FROM readings WHERE period_id IN (SELECT id FROM periods WHERE imported=1)")
             con.execute("DELETE FROM bills WHERE imported=1")
             con.execute("DELETE FROM payments WHERE imported=1")
@@ -42,7 +46,7 @@ def main(path, replace=False):
         clash = con.execute("SELECT code FROM periods WHERE code <= ? AND imported=0 ORDER BY code",
                             (max(p['period'] for p in data['periods']),)).fetchall()
         if clash:
-            sys.exit('These months already exist in the app and overlap the old history: '
+            raise ImportRefused('These months already exist in the app and overlap the old history: '
                      + ', '.join(r[0] for r in clash))
 
         pid = {}
@@ -135,11 +139,22 @@ def main(path, replace=False):
                 prev_total = s['total_due']
         for k, v in (data.get('statement') or {}).items():
             con.execute("UPDATE settings SET value=? WHERE key=? AND COALESCE(value,'')=''", (v, k))
-        db.audit(con, 'import', 'legacy import',
-                 f"{len(data['accounts'])} accounts, {len(pid)} months, {n_bills} statements, {n_pay} payments, {n_adj} adjustments")
-    print(f"Imported {len(data['accounts'])} accounts, {len(pid)} months, {n_bills} statements, "
-          f"{n_pay} payments, {n_adj} adjustments")
-    con.close()
+        summary = (f"{len(data['accounts'])} accounts, {len(pid)} months, {n_bills} statements, "
+                   f"{n_pay} payments, {n_adj} adjustments")
+        db.audit(con, user, 'legacy import', summary)
+    return summary
+
+
+def main(path, replace=False):
+    data = json.load(open(path, encoding='utf-8'))
+    db.init_db()
+    con = db.connect()
+    try:
+        print('Imported ' + run_import(con, data, replace))
+    except ImportRefused as e:
+        sys.exit(str(e))
+    finally:
+        con.close()
 
 
 if __name__ == '__main__':
