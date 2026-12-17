@@ -56,5 +56,31 @@ billing.compute_period(con, p)
 b = con.execute("SELECT * FROM bills WHERE period_id=? AND unit_id=?", (p, u['id'])).fetchone()
 assert (b['prev_balance'], b['current_charges'], b['total_due'], b['ref_no']) == (2950, 1150, 4100, '000004'), dict(b)
 con.close()
-shutil.rmtree(tmp)
 print('IMPORT OK')
+
+# the same import from Settings, by upload
+tmp2 = tempfile.mkdtemp()
+os.environ['RBRA_DATA_DIR'] = tmp2
+r = subprocess.run([sys.executable, '-c', f'''
+import io, json, os, sys
+sys.path.insert(0, {here!r})
+import app as A, db
+from werkzeug.security import generate_password_hash
+db.init_db(); con = db.connect()
+con.execute("INSERT INTO users(username, full_name, pw_hash, role) VALUES ('admin','A',?, 'admin')", (generate_password_hash('admin12345'),)); con.commit()
+c = A.app.test_client()
+c.post('/login', data={{'username': 'admin', 'password': 'admin12345'}})
+data = open({path!r}, 'rb').read()
+r = c.post('/import-history', data={{'file': (io.BytesIO(data), 'accounts.json')}}, content_type='multipart/form-data', follow_redirects=True)
+assert b'Old history imported' in r.data, r.data[-1500:]
+r = c.post('/import-history', data={{'file': (io.BytesIO(data), 'accounts.json')}}, content_type='multipart/form-data', follow_redirects=True)
+assert b'already imported' in r.data
+r = c.post('/import-history', data={{'file': (io.BytesIO(b'not json'), 'x.json')}}, content_type='multipart/form-data', follow_redirects=True)
+assert b'could not be read' in r.data
+assert b'Imported: 3 months' in c.get('/settings').data
+print('UPLOAD OK')
+'''], capture_output=True, text=True, env=os.environ)
+assert r.returncode == 0 and 'UPLOAD OK' in r.stdout, r.stdout + r.stderr
+shutil.rmtree(tmp2)
+shutil.rmtree(tmp)
+print('UPLOAD IMPORT OK')

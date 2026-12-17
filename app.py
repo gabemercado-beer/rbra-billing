@@ -1171,7 +1171,33 @@ def settings():
     blds = con.execute("""SELECT b.*, (SELECT COUNT(*) FROM units u WHERE u.building=b.name) n
                           FROM buildings b ORDER BY sort_order, name""").fetchall()
     log = con.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT 50").fetchall()
-    return render_template("settings.html", users=users, log=log, blds=blds)
+    hist = con.execute("""SELECT MIN(code) first, MAX(code) last, COUNT(*) n FROM periods WHERE imported=1""").fetchone()
+    return render_template("settings.html", users=users, log=log, blds=blds, hist=hist)
+
+
+@app.route("/import-history", methods=["POST"])
+@login_required("admin")
+def import_history():
+    """Load the old spreadsheet history (accounts.json) from an upload, no command line needed."""
+    import json as _json
+    from tools.legacy.import_legacy import run_import, ImportRefused
+    f = request.files.get("file")
+    if not f or not f.filename:
+        flash("Choose the accounts.json file first.", "error")
+        return redirect(url_for("settings") + "#history")
+    try:
+        data = _json.load(f.stream)
+    except (ValueError, UnicodeDecodeError):
+        flash("That file could not be read. Upload accounts.json from the migration folder.", "error")
+        return redirect(url_for("settings") + "#history")
+    con = db()
+    try:
+        summary = run_import(con, data, replace=bool(request.form.get("replace")), user=uname())
+    except ImportRefused as e:
+        flash(str(e), "error")
+        return redirect(url_for("settings") + "#history")
+    flash(f"Old history imported: {summary}. Every account now opens at its last printed total due.", "ok")
+    return redirect(url_for("settings") + "#history")
 
 
 @app.route("/buildings", methods=["POST"])

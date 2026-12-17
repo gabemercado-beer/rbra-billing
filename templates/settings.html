@@ -91,6 +91,21 @@
  <div><label>Password</label><input name="password" type="password" required></div><button>Add user</button></form>
 </div>
 
+<div class="card" id="history">
+<h2 style="margin-top:0">Old system history</h2>
+{% if hist and hist.n %}
+<p>Imported: {{ hist.n }} months, {{ hist.first }} to {{ hist.last }}. These months are read-only.</p>
+{% else %}
+<p>Not imported yet. Upload <code>accounts.json</code> from the project's migration folder. It takes about a minute.
+Each account then opens at the Total Amount Due on its last old statement.</p>
+{% endif %}
+<form method="post" action="{{ url_for('import_history') }}" enctype="multipart/form-data" class="toolbar"
+      onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Importing…'">
+<input type="file" name="file" accept=".json,application/json" required>
+{% if hist and hist.n %}<label class="small"><input type="checkbox" name="replace" value="1" required> replace the imported history</label>{% endif %}
+<button>Import history</button></form>
+</div>
+
 <div class="card">
 <h2 style="margin-top:0">Backup</h2>
 <p>Everything lives in one database file (<code>data/rbra.db</code>) plus the photos folder. Download a backup at least monthly, after finalizing, and keep a copy off this PC (USB drive or cloud folder).</p>
