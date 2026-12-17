@@ -7,7 +7,12 @@ Computation follows the process in the board memo (Dec 12, 2026):
       - Electricity: BENECO bill
       - Water: Brent fixed fee + BAWADI charge
       - LPG: EchoGas tank purchases of the previous month
+  * Posted mode (default, RBRA practice since 2018): consumption x the rate posted on the billing
+    month. Electricity per kWh and water per cu.m. are entered directly; the LPG rate per gas-meter
+    unit is factor A x factor B x the month's LPG price (2.2774 x 2.3609 x price on the old statements).
+    The prorated rate is still shown as a suggestion when supplier bills are entered.
   * Rate mode (optional): consumption x fixed rate + fixed monthly charge.
+  * VAT (optional, per month): a percentage of the current charges, shown as its own line.
 """
 from datetime import date, datetime, timedelta
 
@@ -50,6 +55,31 @@ def recent_average(con, unit_id, utility, period_code, n=3):
     ).fetchall()
     vals = [r["consumption"] for r in rows if r["consumption"] is not None]
     return sum(vals) / len(vals) if vals else None
+
+
+def posted_rate(s, period, utility):
+    """Rate posted on the billing month for a utility, or None if not entered."""
+    keys = period.keys()
+    if utility == "gas":
+        price = period["lpg_price"] if "lpg_price" in keys else None
+        if price is None:
+            return None
+        return setf(s, "gas_factor_a", 1.0) * setf(s, "gas_factor_b", 1.0) * price
+    v = period[f"{utility}_rate"] if f"{utility}_rate" in keys else None
+    return v
+
+
+def next_ref_no(con, unit_id, period_code):
+    """Statement reference number: continues the account's own sequence (000103 -> 000104)."""
+    row = con.execute(
+        """SELECT b.ref_no FROM bills b JOIN periods p ON p.id=b.period_id
+           WHERE b.unit_id=? AND p.code < ? AND COALESCE(b.ref_no,'')!='' ORDER BY p.code DESC LIMIT 1""",
+        (unit_id, period_code)).fetchone()
+    try:
+        n = int(row["ref_no"]) + 1 if row else 1
+    except (TypeError, ValueError):
+        n = 1
+    return f"{n:06d}"
 
 
 def has_meter(unit, utility):
@@ -155,6 +185,8 @@ def compute_period(con, period_id):
     period = con.execute("SELECT * FROM periods WHERE id = ?", (period_id,)).fetchone()
     if period["status"] == "finalized":
         raise ValueError("This period is finalized and locked.")
+    if period["imported"]:
+        raise ValueError("This month was imported from the old spreadsheets and can't be recomputed.")
 
     units = con.execute("SELECT * FROM units WHERE active = 1 ORDER BY bord(building), building, nat(unit_no)").fetchall()
     readings = {}
@@ -165,7 +197,7 @@ def compute_period(con, period_id):
     per_unit = {u["id"]: {"flags": []} for u in units}
 
     for ut in UTILITIES:
-        mode = s.get(f"{ut}_mode", "prorate")
+        mode = s.get(f"{ut}_mode", "posted")
         minimum = setf(s, f"{ut}_min")
         cons_by_unit = {}
         for u in units:
@@ -191,11 +223,19 @@ def compute_period(con, period_id):
                            (period_id, ut)).fetchone()
         main_cons = main["consumption"] if main else None
 
+        prorated = supplier_total / total_billable if total_billable > 0 else 0.0
         if mode == "prorate":
-            rate = supplier_total / total_billable if total_billable > 0 else 0.0
+            rate = prorated
             fixed = 0.0
             if supplier_total == 0 and cons_by_unit:
                 summary["warnings"].append(f"{ut}: no supplier bill entered, so the charge is zero.")
+        elif mode == "posted":
+            pr = posted_rate(s, period, ut)
+            rate = pr or 0.0
+            fixed = 0.0
+            if pr is None and cons_by_unit:
+                what = "LPG price" if ut == "gas" else "rate"
+                summary["warnings"].append(f"{ut}: no {what} posted for this month, so the charge is zero.")
         else:
             rate = setf(s, f"{ut}_rate")
             fixed = setf(s, f"{ut}_fixed")
@@ -209,7 +249,9 @@ def compute_period(con, period_id):
         summary["utilities"][ut] = {
             "mode": mode, "supplier_total": r2(supplier_total), "total_cons": total_cons,
             "total_billable": total_billable, "rate": rate, "billed": r2(billed),
+            "prorated_rate": prorated if supplier_total else None,
             "rounding_diff": r2(billed - supplier_total) if mode == "prorate" else None,
+            "vs_supplier": r2(billed - supplier_total) if (mode != "prorate" and supplier_total) else None,
             "main_cons": main_cons,
             "loss_pct": ((main_cons - total_cons) / main_cons * 100) if main_cons else None,
         }
@@ -232,6 +274,7 @@ def compute_period(con, period_id):
     pen_basis = s.get("penalty_basis", "elec")
     grace = int(setf(s, "penalty_grace_days"))
     bill_date = parse_date(period["bill_date"]) or date.today()
+    vat_pct = (period["vat_pct"] or 0.0) / 100.0
 
     con.execute("DELETE FROM bills WHERE period_id = ?", (period_id,))
     totals = {"current": 0.0, "penalty": 0.0, "due": 0.0, "count": 0}
@@ -248,6 +291,8 @@ def compute_period(con, period_id):
             pu["flags"].append("common area: " + ("spread to residents" if share else "association expense"))
         else:
             current = r2(e[2] + w[2] + g[2] + cs)
+        vat = r2(current * vat_pct) if current > 0 else 0.0
+        current = r2(current + vat)
         if not any(has_meter(u, ut) for ut in UTILITIES):
             continue
 
@@ -266,11 +311,13 @@ def compute_period(con, period_id):
         con.execute(
             """INSERT INTO bills(period_id, unit_id, bill_no, elec_cons, elec_rate, elec_amount,
                  water_cons, water_rate, water_amount, gas_cons, gas_rate, gas_amount,
-                 common_share, current_charges, prev_balance, penalty, total_due, flags)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 common_share, current_charges, prev_balance, penalty, total_due, flags,
+                 vat_amount, ref_no, printed_name)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (period_id, u["id"], f"{period['code']}-{u['id']:04d}",
              e[0], e[1], e[2], w[0], w[1], w[2], g[0], g[1], g[2],
-             cs, current, prev_bal, penalty, total_due, "; ".join(pu["flags"])),
+             cs, current, prev_bal, penalty, total_due, "; ".join(pu["flags"]),
+             vat, next_ref_no(con, u["id"], period["code"]), u["resident_name"]),
         )
         totals["current"] += current
         totals["penalty"] += penalty

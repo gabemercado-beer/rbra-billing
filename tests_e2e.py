@@ -99,4 +99,35 @@ ok(c.post('/buildings', data=form), 'rename')
 assert con.execute("select count(*) from units where building='Hackett Hall'").fetchone()[0] == 25
 for url in ['/periods/2', '/periods/2/bills?building=Ogilby', '/reports?building=Forbes', '/settings', f"/units/{u['id']}", '/units/new?building=Common%20Areas']:
     assert c.get(url).status_code == 200, url
+# posted monthly rates + LPG formula + VAT (the old spreadsheet method)
+pid3 = con.execute("select id from periods where code='2027-03'").fetchone()[0]
+ok(c.post('/settings', data={'s_elec_mode':'posted','s_water_mode':'posted','s_gas_mode':'posted','s_penalty_rate':'0'}), 'posted mode')
+ok(c.post(f'/periods/{pid3}/rates', data={'elec_rate':'11.5','water_rate':'37','lpg_price':'145','vat_pct':'12'}), 'rates')
+for ut in ('elec','water','gas'):
+    data = {}
+    p3 = con.execute("select * from periods where id=?", (pid3,)).fetchone()
+    for uu in con.execute(f"select * from units where active=1 and coalesce({ut}_meter,'')!=''"):
+        pv = billing.previous_value(con, uu, ut, p3)
+        data[f'prev_{uu["id"]}'] = str(pv); data[f'curr_{uu["id"]}'] = str(pv + 2)
+    ok(c.post(f'/periods/{pid3}/readings?utility={ut}', data=data), 'grid3')
+r = ok(c.post(f'/periods/{pid3}/compute', follow_redirects=True), 'compute posted')
+b = con.execute("""select b.* from bills b join units u on u.id=b.unit_id where b.period_id=? and u.kind='residential'
+                   and u.elec_meter!='' and u.water_meter!='' and u.gas_meter!='' limit 1""", (pid3,)).fetchone()
+gas_rate = 2.2774 * 2.3609 * 145
+assert abs(b['elec_amount'] - 23.0) < .01 and abs(b['water_amount'] - 74.0) < .01, dict(b)
+assert abs(b['gas_amount'] - round(2 * gas_rate, 2)) < .01, dict(b)
+assert abs(b['vat_amount'] - round((23 + 74 + round(2 * gas_rate, 2)) * .12, 2)) < .02, dict(b)
+assert b['ref_no'] and len(b['ref_no']) == 6
+r = ok(c.get(f"/bills/{b['id']}"), 'statement'); assert b'BILLING STATEMENT' in r.data and b'12% VAT' in r.data and b'Balance from last bill' in r.data
+# new month copies the posted rates
+ok(c.post('/periods/new', data={'code':'2027-04','reading_date':'2027-03-26','bill_date':'2027-04-05','due_date':'2027-04-20'}), 'newp4')
+p4 = con.execute("select * from periods where code='2027-04'").fetchone()
+assert p4['elec_rate'] == 11.5 and p4['lpg_price'] == 145 and p4['vat_pct'] == 12, dict(p4)
+# login lockout after repeated failures
+c3 = A.app.test_client()
+for i in range(5):
+    c3.post('/login', data={'username':'reader','password':'wrong'})
+r = c3.post('/login', data={'username':'reader','password':'reader123'})
+assert r.status_code == 429, r.status_code
+con.execute("delete from login_failures"); con.commit()
 print('E2E OK')

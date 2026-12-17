@@ -29,3 +29,13 @@ The RBRA icon now opens straight to meter reading.
   Windows `%LOCALAPPDATA%\RBRA Billing`, Mac `~/Library/Application Support/RBRA Billing`.
   Upgrading or uninstalling does not delete it. Use **Settings → Download database backup** monthly.
 * **To update:** close the RBRA Billing window, then run the new installer (Windows) or drag the new app into Applications and choose Replace (Mac). Your data is kept.
+
+## Online (Render)
+The repository includes `render.yaml`, so Render can set everything up:
+1. In Render, choose **New → Blueprint** and pick this repository. It creates the web service
+   (plan `0.5c-512mb`, Singapore) with a 5 GB disk at `/var/data` for the database and photos.
+2. Open the site and create the first admin account (passwords need at least 10 characters online).
+3. Load the old history once, from Render's **Shell** tab:
+   `python tools/legacy/import_legacy.py /var/data/accounts.json`
+   after uploading `accounts.json` (from the project's migration folder) to `/var/data`.
+   See `tools/legacy/README.md`.

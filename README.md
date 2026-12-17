@@ -82,9 +82,12 @@ common-area meters, one finalized month and one open month. Delete `data-demo` a
 
 * Consumption = current reading − previous reading. The previous reading comes from last month,
   or from the unit's starting reading for the first month. It can be corrected, e.g. after a meter replacement.
-* **Prorate mode (default, current practice):** rate = supplier bill total ÷ total sub-meter consumption
-  (common-area meters included). Each meter pays consumption × rate. Totals match the supplier bills
-  to within a few centavos of rounding, which is shown on the compute summary.
+* **Posted-rate mode (default, how the old spreadsheets billed since 2018):** each month has posted rates
+  (electricity per kWh, water per cu.m., LPG price). Electricity and water = consumption × posted rate.
+  Gas = consumption × 2.2774 × 2.3609 × LPG price. VAT (if the month has one) is added on current charges.
+  A new month copies last month's rates; change them on the month page before computing.
+* **Prorate mode (optional):** rate = supplier bill total ÷ total sub-meter consumption
+  (common-area meters included). The compute summary always shows this rate next to the posted one.
 * **Fixed-rate mode (optional):** consumption × rate + fixed monthly charge.
 * **Minimum use (optional):** e.g. bill every residential unit at least 10 cu.m. of water.
 * **Common-area meters:** carried by the association by default, or spread equally over residential units.

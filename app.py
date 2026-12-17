@@ -18,7 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 import billing
-from db import (UNIT_ORDER, UNIT_ORDER_U, building_names, ensure_building, BASE_DIR, DATA_DIR, DB_PATH, PHOTO_DIR, UTIL_LABEL, UTILITIES, audit, connect, get_settings,
+from db import (ONLINE, UNIT_ORDER, UNIT_ORDER_U, building_names, ensure_building, BASE_DIR, DATA_DIR, DB_PATH, PHOTO_DIR, UTIL_LABEL, UTILITIES, audit, connect, get_settings,
                 init_db, now_str, setf)
 
 app = Flask(__name__, root_path=BASE_DIR, template_folder=os.path.join(BASE_DIR, "templates"),
@@ -35,7 +35,25 @@ def _secret_key():
     return open(p).read().strip()
 
 
-app.secret_key = _secret_key()
+app.secret_key = os.environ.get("RBRA_SECRET_KEY") or _secret_key()
+if ONLINE:
+    # behind the host's HTTPS proxy: trust its forwarded scheme/host, and only send cookies over HTTPS
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                      PERMANENT_SESSION_LIFETIME=timedelta(hours=12))
+MIN_PASSWORD = 10 if ONLINE else 6
+LOCKOUT_FAILS, LOCKOUT_MINUTES = 5, 15
+
+
+@app.after_request
+def security_headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    resp.headers.setdefault("Referrer-Policy", "same-origin")
+    if ONLINE:
+        resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return resp
 ROLES = {"admin": 3, "staff": 2, "reader": 1}
 
 
@@ -157,8 +175,8 @@ def setup():
         return redirect(url_for("login"))
     if request.method == "POST":
         u, p = request.form["username"].strip(), request.form["password"]
-        if len(p) < 6 or not u:
-            flash("Choose a username and a password of at least 6 characters.", "error")
+        if len(p) < MIN_PASSWORD or not u:
+            flash(f"Choose a username and a password of at least {MIN_PASSWORD} characters.", "error")
         else:
             con.execute("INSERT INTO users(username, full_name, pw_hash, role) VALUES (?,?,?, 'admin')",
                         (u, request.form.get("full_name", ""), generate_password_hash(p)))
@@ -168,12 +186,31 @@ def setup():
     return render_template("setup.html")
 
 
+def _client_ip():
+    return request.remote_addr or "?"
+
+
+def _recent_failures(username):
+    since = (datetime.now() - timedelta(minutes=LOCKOUT_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
+    return db().execute("SELECT COUNT(*) FROM login_failures WHERE (username=? OR ip=?) AND ts >= ?",
+                        (username, _client_ip(), since)).fetchone()[0]
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        row = db().execute("SELECT * FROM users WHERE username=? AND active=1",
-                           (request.form["username"].strip(),)).fetchone()
+        username = request.form["username"].strip()
+        if _recent_failures(username) >= LOCKOUT_FAILS:
+            flash(f"Too many wrong attempts. Try again in {LOCKOUT_MINUTES} minutes.", "error")
+            return render_template("login.html"), 429
+        row = db().execute("SELECT * FROM users WHERE username=? AND active=1", (username,)).fetchone()
+        if not (row and check_password_hash(row["pw_hash"], request.form["password"])):
+            db().execute("INSERT INTO login_failures(username, ip, ts) VALUES (?,?,?)", (username, _client_ip(), now_str()))
+            audit(db(), username or "?", "login.failed", _client_ip())
+            db().commit()
         if row and check_password_hash(row["pw_hash"], request.form["password"]):
+            db().execute("DELETE FROM login_failures WHERE username=?", (username,))
+            db().commit()
             session.clear()
             session["uid"] = row["id"]
             session.permanent = True
@@ -196,8 +233,8 @@ def account():
         u = current_user()
         if not check_password_hash(u["pw_hash"], request.form["old"]):
             flash("Current password is wrong.", "error")
-        elif len(request.form["new"]) < 6:
-            flash("New password must be at least 6 characters.", "error")
+        elif len(request.form["new"]) < MIN_PASSWORD:
+            flash(f"New password must be at least {MIN_PASSWORD} characters.", "error")
         else:
             db().execute("UPDATE users SET pw_hash=? WHERE id=?", (generate_password_hash(request.form["new"]), u["id"]))
             db().commit()
@@ -254,8 +291,9 @@ def units():
         sql += " AND building=?"
         args.append(b)
     if q:
-        sql += " AND (unit_no LIKE ? OR resident_name LIKE ? OR elec_meter LIKE ? OR water_meter LIKE ? OR gas_meter LIKE ?)"
-        args += [f"%{q}%"] * 5
+        sql += (" AND (unit_no LIKE ? OR resident_name LIKE ? OR elec_meter LIKE ? OR water_meter LIKE ?"
+                " OR gas_meter LIKE ? OR covers LIKE ?)")
+        args += [f"%{q}%"] * 6
     sql += f" ORDER BY {UNIT_ORDER}"
     rows = con.execute(sql, args).fetchall()
     buildings = building_names(con)
@@ -265,7 +303,7 @@ def units():
 
 UNIT_FIELDS = ["building", "unit_no", "kind", "resident_name", "contact", "email",
                "elec_meter", "water_meter", "gas_meter", "elec_initial", "water_initial", "gas_initial",
-               "deposit", "notes"]
+               "deposit", "notes", "covers"]
 
 
 def unit_values(src):
@@ -433,8 +471,10 @@ def units_template():
     w = csv.writer(out)
     w.writerow(UNIT_FIELDS)
     w.writerow(["Hamilton", "101", "residential", "Juan Dela Cruz", "0917xxxxxxx", "juan@example.com",
-                "E-HAM101", "W-HAM101", "G-HAM101", "12345", "678", "90", "0", ""])
-    w.writerow(["Common Areas", "Hamilton Hallway", "common", "Hamilton hallway lights", "", "", "E-HAMC1", "", "", "5000", "0", "0", "0", ""])
+                "E-HAM101", "W-HAM101", "G-HAM101", "12345", "678", "90", "0", "", ""])
+    w.writerow(["Hackett", "101-103", "residential", "Account billed for two units", "", "", "E-HAC101", "W-HAC101", "G-HAC101",
+                "16359.3", "577", "61.57", "0", "", "101, 103"])
+    w.writerow(["Common Areas", "Hamilton Hallway", "common", "Hamilton hallway lights", "", "", "E-HAMC1", "", "", "5000", "0", "0", "0", "", ""])
     return Response(out.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=units_template.csv"})
 
@@ -485,6 +525,12 @@ def period_new():
         flash("That billing month already exists.", "error")
         return redirect(url_for("periods"))
     pid = cur.lastrowid
+    # posted rates carry over from the previous month
+    prev = db().execute("SELECT elec_rate, water_rate, lpg_price, vat_pct FROM periods WHERE code < ? ORDER BY code DESC LIMIT 1",
+                        (f["code"],)).fetchone()
+    if prev:
+        db().execute("UPDATE periods SET elec_rate=?, water_rate=?, lpg_price=?, vat_pct=? WHERE id=?",
+                     (prev["elec_rate"], prev["water_rate"], prev["lpg_price"], prev["vat_pct"] or 0, pid))
     # pre-fill supplier lines from the memo's structure
     for ut, sup, desc, due in (("elec", "BENECO", "Monthly electricity bill (all sub-accounts)", 7),
                                ("water", "Brent School", "Fixed monthly water supply fee", None),
@@ -575,6 +621,23 @@ def period_charges(pid):
     return redirect(url_for("period_view", pid=pid))
 
 
+@app.route("/periods/<int:pid>/rates", methods=["POST"])
+@login_required("staff")
+def period_rates(pid):
+    p = get_period(pid)
+    if p["status"] == "finalized" or p["imported"]:
+        abort(400)
+    f = request.form
+    db().execute("UPDATE periods SET elec_rate=?, water_rate=?, lpg_price=?, vat_pct=? WHERE id=?",
+                 (fnum(f.get("elec_rate")), fnum(f.get("water_rate")), fnum(f.get("lpg_price")),
+                  fnum(f.get("vat_pct"), 0.0) or 0.0, pid))
+    audit(db(), uname(), "period.rates", f"{p['code']}: elec {f.get('elec_rate')} water {f.get('water_rate')} "
+                                         f"lpg {f.get('lpg_price')} vat {f.get('vat_pct')}")
+    db().commit()
+    flash("Rates saved. Recompute the bills to apply them.", "ok")
+    return redirect(url_for("period_view", pid=pid))
+
+
 @app.route("/periods/<int:pid>/dates", methods=["POST"])
 @login_required("staff")
 def period_dates(pid):
@@ -632,7 +695,10 @@ def period_reopen(pid):
     con = db()
     p = get_period(pid)
     later = con.execute("SELECT code FROM periods WHERE code > ? AND status='finalized'", (p["code"],)).fetchone()
-    if later:
+    if p["imported"]:
+        flash("This month was imported from the old spreadsheets and stays as printed. "
+              "Correct it with an adjustment on the account instead.", "error")
+    elif later:
         flash("Only the most recent finalized month can be reopened.", "error")
     else:
         con.execute("UPDATE periods SET status='computed', finalized_at=NULL WHERE id=?", (pid,))
@@ -821,10 +887,21 @@ def photo(rel):
 
 
 # ---------------------------------------------------------------- bills
+def _long_date(d):
+    dt = billing.parse_date(d)
+    return f"{dt.strftime('%B')} {dt.day}, {dt.year}" if dt else ""
+
+
+def _short_date(d):
+    dt = billing.parse_date(d)
+    return f"{dt.strftime('%B')} {dt.day}" if dt else ""
+
+
 def bill_context(bill_ids=None, period_id=None):
+    """Everything a printed statement needs, in the layout of the statements used since 2018."""
     con = db()
-    sql = """SELECT b.*, u.building, u.unit_no, u.resident_name, u.kind, u.elec_meter, u.water_meter, u.gas_meter,
-                    p.code, p.reading_date, p.bill_date, p.due_date, p.status
+    sql = """SELECT b.*, u.building, u.unit_no, u.covers, u.resident_name, u.kind, u.elec_meter, u.water_meter, u.gas_meter,
+                    p.code, p.reading_date, p.bill_date, p.due_date, p.status, p.imported AS period_imported, p.vat_pct
              FROM bills b JOIN units u ON u.id=b.unit_id JOIN periods p ON p.id=b.period_id"""
     if bill_ids:
         rows = con.execute(sql + f" WHERE b.id IN ({','.join('?' * len(bill_ids))})", bill_ids).fetchall()
@@ -834,7 +911,23 @@ def bill_context(bill_ids=None, period_id=None):
     for b in rows:
         rd = {r["utility"]: r for r in con.execute("SELECT * FROM readings WHERE period_id=? AND unit_id=?",
                                                    (b["period_id"], b["unit_id"]))}
-        out.append({"b": b, "rd": rd})
+        last = con.execute(
+            """SELECT b2.total_due, p2.bill_date, p2.reading_date FROM bills b2 JOIN periods p2 ON p2.id=b2.period_id
+               WHERE b2.unit_id=? AND p2.code < ? ORDER BY p2.code DESC LIMIT 1""", (b["unit_id"], b["code"])).fetchone()
+        prev_period = con.execute("SELECT reading_date FROM periods WHERE code < ? ORDER BY code DESC LIMIT 1",
+                                  (b["code"],)).fetchone()
+        since = last["bill_date"] if last and last["bill_date"] else "0000-00-00"
+        until = b["bill_date"] or "9999-12-31"
+        paid = con.execute("""SELECT COALESCE(SUM(amount),0) FROM payments WHERE unit_id=? AND voided=0
+                              AND pay_date > ? AND pay_date <= ?""", (b["unit_id"], since, until)).fetchone()[0]
+        last_total = billing.r2(last["total_due"]) if last else 0.0
+        other = billing.r2(b["prev_balance"] - (last_total - paid))
+        period_from = _short_date(prev_period["reading_date"]) if prev_period else ""
+        period_to = _short_date(b["reading_date"])
+        out.append({"b": b, "rd": rd, "last_total": last_total, "paid": billing.r2(paid), "other": other,
+                    "utilities_total": billing.r2(b["current_charges"] - (b["vat_amount"] or 0)),
+                    "period_text": f"{period_from} to {period_to}" if period_from and period_to else "",
+                    "bill_date_text": _long_date(b["bill_date"]), "due_date_text": _long_date(b["due_date"])})
     return out
 
 
@@ -1120,8 +1213,8 @@ def users_save():
     con = db()
     f = request.form
     if f.get("action") == "add":
-        if len(f.get("password", "")) < 6:
-            flash("Password must be at least 6 characters.", "error")
+        if len(f.get("password", "")) < MIN_PASSWORD:
+            flash(f"Password must be at least {MIN_PASSWORD} characters.", "error")
         else:
             try:
                 con.execute("INSERT INTO users(username, full_name, pw_hash, role) VALUES (?,?,?,?)",
@@ -1136,8 +1229,8 @@ def users_save():
         else:
             con.execute("UPDATE users SET active = 1 - active WHERE id=?", (uid,))
     elif f.get("action") == "reset":
-        if len(f.get("password", "")) < 6:
-            flash("Password must be at least 6 characters.", "error")
+        if len(f.get("password", "")) < MIN_PASSWORD:
+            flash(f"Password must be at least {MIN_PASSWORD} characters.", "error")
         else:
             con.execute("UPDATE users SET pw_hash=? WHERE id=?", (generate_password_hash(f["password"]), int(f["uid"])))
             flash("Password reset.", "ok")
