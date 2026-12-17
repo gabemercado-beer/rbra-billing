@@ -24,10 +24,23 @@
 {% endif %}
 </div>
 
+{% if p.imported %}<p class="card small">Imported from the old spreadsheets{% if p.vat_pct %} (12% VAT era){% endif %}. Bills for this month are shown as they were printed and can't be recomputed.</p>{% endif %}
 {% if staff %}
+<form method="post" action="{{ url_for('period_rates', pid=p.id) }}" class="card">
+<h2 style="margin-top:0">2. Rates posted for this month</h2>
+<p class="small muted">Used by utilities set to <b>Posted rate</b> in Settings (the way RBRA has billed since 2018). LPG rate per gas-meter unit = {{ S.gas_factor_a }} × {{ S.gas_factor_b }} × LPG price{% if p.lpg_price %} = <b>{{ '%.4f'|format(S.gas_factor_a|float * S.gas_factor_b|float * p.lpg_price) }}</b>{% endif %}. New months start with the previous month's rates.</p>
+<div class="form-row">
+ <div><label>Electricity rate per {{ S.elec_unit }}</label><input name="elec_rate" inputmode="decimal" value="{{ p.elec_rate if p.elec_rate is not none else '' }}" {{ 'disabled' if locked }}></div>
+ <div><label>Water rate per {{ S.water_unit }}</label><input name="water_rate" inputmode="decimal" value="{{ p.water_rate if p.water_rate is not none else '' }}" {{ 'disabled' if locked }}></div>
+ <div><label>LPG price</label><input name="lpg_price" inputmode="decimal" value="{{ p.lpg_price if p.lpg_price is not none else '' }}" {{ 'disabled' if locked }}></div>
+ <div><label>VAT %</label><input name="vat_pct" inputmode="decimal" value="{{ p.vat_pct or 0 }}" {{ 'disabled' if locked }}></div>
+</div>
+{% if not locked %}<button>Save rates</button>{% endif %}
+</form>
+
 <form method="post" action="{{ url_for('period_charges', pid=p.id) }}" class="card">
-<h2 style="margin-top:0">2. Supplier bills for this month</h2>
-<p class="small muted">In prorate mode, these totals are what gets split among the meters by consumption share. Electricity: BENECO. Water: Brent fixed fee plus BAWADI. LPG: EchoGas purchases in the previous month. Mark the date you paid each supplier to track payables.</p>
+<h2 style="margin-top:0">3. Supplier bills for this month</h2>
+<p class="small muted">In posted-rate mode these totals are a check: the review shows the prorated rate and how far billing is from the supplier bills. In prorate mode they are split among the meters by consumption share. Electricity: BENECO. Water: Brent fixed fee plus BAWADI. LPG: EchoGas purchases in the previous month. Mark the date you paid each supplier to track payables.</p>
 <div class="tablewrap"><table>
 <tr><th>Utility</th><th>Supplier</th><th>Description</th><th class="n">Amount</th><th>Due</th><th>Paid on</th><th>Paid ref</th>{% if not locked %}<th>Del</th>{% endif %}</tr>
 {% for c in charges %}<tr><input type="hidden" name="cid" value="{{ c.id }}">
@@ -51,8 +64,8 @@
 </form>
 
 <div class="card">
-<h2 style="margin-top:0">3. Compute, review and finalize</h2>
-{% if not locked %}
+<h2 style="margin-top:0">4. Compute, review and finalize</h2>
+{% if not locked and not p.imported %}
 <form method="post" action="{{ url_for('period_dates', pid=p.id) }}" class="toolbar">
  <div><label>Reading date</label><input type="date" name="reading_date" value="{{ p.reading_date or '' }}"></div>
  <div><label>Bill date</label><input type="date" name="bill_date" value="{{ p.bill_date or '' }}"></div>
@@ -64,10 +77,10 @@
 
 {% if summary %}
 <div style="margin-top:12px">
-<div class="tablewrap"><table><tr><th>Utility</th><th>Method</th><th class="n">Supplier total</th><th class="n">Sub-meter use</th><th class="n">Rate / unit</th><th class="n">Billed</th><th class="n">Rounding</th><th class="n">Main meter</th><th class="n">Loss</th></tr>
+<div class="tablewrap"><table><tr><th>Utility</th><th>Method</th><th class="n">Supplier total</th><th class="n">Sub-meter use</th><th class="n">Rate / unit</th><th class="n">Billed</th><th class="n">Prorated rate</th><th class="n">Vs supplier</th><th class="n">Main meter</th><th class="n">Loss</th></tr>
 {% for ut, u in summary.utilities.items() %}<tr><td><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span></td><td>{{ u.mode }}</td>
 <td class="n">{{ u.supplier_total|money }}</td><td class="n">{{ u.total_cons|num }}{% if u.total_billable != u.total_cons %} <span class="small muted">(billable {{ u.total_billable|num }})</span>{% endif %}</td>
-<td class="n">{{ '%.4f'|format(u.rate) }}</td><td class="n">{{ u.billed|money }}</td><td class="n">{{ u.rounding_diff|money if u.rounding_diff is not none else '' }}</td>
+<td class="n">{{ '%.4f'|format(u.rate) }}</td><td class="n">{{ u.billed|money }}</td><td class="n">{{ '%.4f'|format(u.prorated_rate) if u.prorated_rate else '' }}</td><td class="n">{{ (u.rounding_diff if u.rounding_diff is not none else u.vs_supplier)|money if (u.rounding_diff is not none or u.vs_supplier is not none) else '' }}</td>
 <td class="n">{{ u.main_cons|num if u.main_cons else '' }}</td><td class="n {{ 'warn' if u.loss_pct and u.loss_pct > 5 }}">{{ '%.1f%%'|format(u.loss_pct) if u.loss_pct is not none else '' }}</td></tr>{% endfor %}
 </table></div>
 {% if summary.common_share %}<p class="small">Common-area charges of {{ summary.common_total|money }} spread over residential units: {{ summary.common_share|money }} each.</p>

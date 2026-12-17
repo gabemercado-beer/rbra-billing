@@ -15,6 +15,9 @@ if con.execute("SELECT COUNT(*) FROM units").fetchone()[0]:
     sys.exit("Demo folder already has data: " + db.DATA_DIR)
 con.execute("INSERT INTO users(username, full_name, pw_hash, role) VALUES ('admin','Demo Admin',?, 'admin')", (generate_password_hash("admin123"),))
 con.execute("INSERT INTO users(username, full_name, pw_hash, role) VALUES ('reader','Meter Reader',?, 'reader')", (generate_password_hash("reader123"),))
+# the demo shows the prorate method; real installs default to posted monthly rates
+for ut in ("elec", "water", "gas"):
+    con.execute("UPDATE settings SET value='prorate' WHERE key=?", (f"{ut}_mode",))
 first = ["Ana", "Ben", "Carla", "Dan", "Ella", "Felix", "Gina", "Hugo", "Ines", "Jon", "Kara", "Leo"]
 last = ["Santos", "Reyes", "Cruz", "Bautista", "Garcia", "Mendoza", "Torres", "Flores", "Ramos", "Navarro"]
 BLDGS = ["Hamilton", "Hackett", "Forbes", "Halsema", "Ogilby"]

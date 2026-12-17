@@ -25,6 +25,7 @@ def default_data_dir():
 
 DATA_DIR = os.environ.get("RBRA_DATA_DIR") or default_data_dir()
 DB_PATH = os.path.join(DATA_DIR, "rbra.db")
+ONLINE = os.environ.get("RBRA_ONLINE", "") not in ("", "0")   # hosted on the internet (HTTPS, stricter login)
 PHOTO_DIR = os.path.join(DATA_DIR, "photos")
 
 UTILITIES = ("elec", "water", "gas")
@@ -134,6 +135,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY, ts TEXT DEFAULT CURRENT_TIMESTAMP, username TEXT, action TEXT, detail TEXT
 );
 
+CREATE TABLE IF NOT EXISTS login_failures (
+  id INTEGER PRIMARY KEY, username TEXT, ip TEXT, ts TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS ix_readings_unit ON readings(unit_id, utility);
 CREATE INDEX IF NOT EXISTS ix_bills_unit ON bills(unit_id);
 CREATE INDEX IF NOT EXISTS ix_pay_unit ON payments(unit_id);
@@ -147,10 +152,21 @@ DEFAULT_SETTINGS = {
     "reading_day": "26",
     "bill_day": "5",
     "due_day": "20",
-    # per-utility billing method: prorate = split supplier bill by consumption share; rate = fixed rate per unit
-    "elec_mode": "prorate", "elec_rate": "0", "elec_fixed": "0", "elec_min": "0", "elec_unit": "kWh",
-    "water_mode": "prorate", "water_rate": "0", "water_fixed": "0", "water_min": "0", "water_unit": "cu.m.",
-    "gas_mode": "prorate", "gas_rate": "0", "gas_fixed": "0", "gas_min": "0", "gas_unit": "m3",
+    # per-utility billing method:
+    #   posted  = consumption x the rate posted on the billing month (RBRA practice since 2018)
+    #   prorate = split the supplier bill by consumption share
+    #   rate    = one fixed rate from Settings + fixed monthly charge
+    "elec_mode": "posted", "elec_rate": "0", "elec_fixed": "0", "elec_min": "0", "elec_unit": "kWh",
+    "water_mode": "posted", "water_rate": "0", "water_fixed": "0", "water_min": "0", "water_unit": "cu.m.",
+    "gas_mode": "posted", "gas_rate": "0", "gas_fixed": "0", "gas_min": "0", "gas_unit": "m3",
+    # LPG: rate per gas-meter unit = factor A x factor B x LPG price (old statements: 2.2774 x 2.3609 x price)
+    "gas_factor_a": "2.2774", "gas_factor_b": "2.3609",
+    # statement layout (mirrors the printed statements used since 2018)
+    "statement_title": "BILLING STATEMENT",
+    "statement_site": "The Residences at Brent",
+    "statement_disclaimer": "Please examine this Statement of Account carefully. If no question is made within 15 days upon presentment, this shall be considered true and correct.",
+    "prepared_by": "", "prepared_title": "Administrative Officer",
+    "noted_by": "", "noted_title": "Marketing Supervisor",
     # common-area meters: association = charges stay with RBRA; spread = shared equally by residential units
     "common_handling": "association",
     # late payment penalty
@@ -220,9 +236,34 @@ def ensure_building(con, name):
     return True
 
 
+# columns added after the first release: (table, column, declaration)
+MIGRATIONS = [
+    ("periods", "elec_rate", "REAL"),        # posted rate per kWh for the month
+    ("periods", "water_rate", "REAL"),       # posted rate per cu.m.
+    ("periods", "lpg_price", "REAL"),        # LPG price used in the gas rate formula
+    ("periods", "vat_pct", "REAL DEFAULT 0"),
+    ("periods", "imported", "INTEGER NOT NULL DEFAULT 0"),   # history imported from the old spreadsheets
+    ("bills", "vat_amount", "REAL DEFAULT 0"),
+    ("bills", "ref_no", "TEXT"),             # statement reference number, continues each account's old sequence
+    ("bills", "printed_name", "TEXT"),       # account name as printed on that statement
+    ("bills", "imported", "INTEGER NOT NULL DEFAULT 0"),
+    ("bills", "source", "TEXT"),             # imported: workbook and tab it came from
+    ("payments", "imported", "INTEGER NOT NULL DEFAULT 0"),
+    ("units", "covers", "TEXT"),             # unit numbers billed together on this account, e.g. "101, 103"
+]
+
+
+def migrate(con):
+    for table, col, decl in MIGRATIONS:
+        cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        if col not in cols:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+
 def init_db():
     con = connect()
     con.executescript(SCHEMA)
+    migrate(con)
     for k, v in DEFAULT_SETTINGS.items():
         con.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
     if con.execute("SELECT COUNT(*) FROM buildings").fetchone()[0] == 0:

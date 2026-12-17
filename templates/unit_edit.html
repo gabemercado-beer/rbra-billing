@@ -6,6 +6,7 @@
     <select name="building" id="bsel" required><option value="">Choose…</option>
     {% for b in buildings %}<option {{ 'selected' if b == unit.building }}>{{ b }}</option>{% endfor %}</select></div>
   <div><label>Unit no. *</label><input name="unit_no" value="{{ unit.unit_no or '' }}" required></div>
+  <div><label>Units covered <span class="muted small">(if one account is billed for several units, e.g. 101, 103)</span></label><input name="covers" value="{{ unit.covers or '' }}"></div>
   <div><label>Type</label><select name="kind"><option value="residential">Residential</option><option value="common" {{ 'selected' if unit.kind=='common' }}>Common area</option></select></div>
 </div>
 <div class="form-row">

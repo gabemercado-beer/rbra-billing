@@ -17,14 +17,30 @@
 </div>
 
 <h2>How each utility is charged</h2>
-<p class="small muted"><b>Prorate</b> (current practice): the month's supplier bills are split by each meter's share of total consumption. <b>Fixed rate</b>: consumption × rate + fixed monthly charge, independent of the supplier bill. <b>Minimum use</b> bills each residential unit at least this much (e.g. 10 cu.m. of water), still within the supplier total in prorate mode.</p>
+<p class="small muted"><b>Posted rate</b> (RBRA practice since 2018): consumption × the rate entered on each billing month; LPG uses the LPG price and the two factors below. <b>Prorate</b>: the month's supplier bills are split by each meter's share of total consumption. <b>Fixed rate</b>: consumption × rate + fixed monthly charge, independent of the supplier bill. <b>Minimum use</b> bills each residential unit at least this much (e.g. 10 cu.m. of water), still within the supplier total in prorate mode.</p>
 <div class="tablewrap"><table><tr><th>Utility</th><th>Method</th><th>Unit label</th><th>Rate per unit</th><th>Fixed monthly</th><th>Minimum use</th></tr>
 {% for ut in UTILITIES %}<tr><td><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span></td>
-<td><select name="s_{{ ut }}_mode"><option value="prorate">Prorate supplier bill</option><option value="rate" {{ 'selected' if S[ut+'_mode']=='rate' }}>Fixed rate</option></select></td>
+<td><select name="s_{{ ut }}_mode"><option value="posted">Posted rate (per month)</option><option value="prorate" {{ 'selected' if S[ut+'_mode']=='prorate' }}>Prorate supplier bill</option><option value="rate" {{ 'selected' if S[ut+'_mode']=='rate' }}>Fixed rate</option></select></td>
 <td><input name="s_{{ ut }}_unit" value="{{ S[ut+'_unit'] }}" style="width:80px"></td>
 <td><input name="s_{{ ut }}_rate" value="{{ S[ut+'_rate'] }}" style="width:100px"></td>
 <td><input name="s_{{ ut }}_fixed" value="{{ S[ut+'_fixed'] }}" style="width:100px"></td>
 <td><input name="s_{{ ut }}_min" value="{{ S[ut+'_min'] }}" style="width:80px"></td></tr>{% endfor %}</table></div>
+<div class="form-row">
+ <div><label>LPG factor A</label><input name="s_gas_factor_a" value="{{ S.gas_factor_a }}"></div>
+ <div><label>LPG factor B</label><input name="s_gas_factor_b" value="{{ S.gas_factor_b }}"></div>
+</div>
+<h2>Statement</h2>
+<div class="form-row">
+ <div><label>Title</label><input name="s_statement_title" value="{{ S.statement_title }}"></div>
+ <div><label>Site name (after the building name)</label><input name="s_statement_site" value="{{ S.statement_site }}"></div>
+</div>
+<div class="form-row"><div><label>Note under the totals</label><textarea name="s_statement_disclaimer" rows="2">{{ S.statement_disclaimer }}</textarea></div></div>
+<div class="form-row">
+ <div><label>Prepared by</label><input name="s_prepared_by" value="{{ S.prepared_by }}"></div>
+ <div><label>Title</label><input name="s_prepared_title" value="{{ S.prepared_title }}"></div>
+ <div><label>Noted by</label><input name="s_noted_by" value="{{ S.noted_by }}"></div>
+ <div><label>Title</label><input name="s_noted_title" value="{{ S.noted_title }}"></div>
+</div>
 <div class="form-row">
  <div><label>Common-area meters</label><select name="s_common_handling"><option value="association">Charged to the association (not to residents)</option><option value="spread" {{ 'selected' if S.common_handling=='spread' }}>Spread equally over residential units</option></select></div>
  <div><label>Flag readings above N × recent average</label><input name="s_spike_factor" value="{{ S.spike_factor }}"></div>
