@@ -1,10 +1,5 @@
-{% extends "base.html" %}{% block content %}
-<div class="hero"></div>
-<div class="card auth-card" style="max-width:400px;margin:40px auto">
-<h1><svg viewBox="0 0 24 24" aria-hidden="true" style="width:28px;height:28px;color:#2f5d50"><path fill="currentColor" d="M12 1 7 9h3l-5 7h4l-5 6h16l-5-6h4l-5-7h3z" opacity=".95"/><rect x="11" y="20" width="2" height="3" fill="currentColor"/></svg>RBRA Billing</h1>
-<p class="tag">Residences at Brent · Utilities</p>
-<form method="post">
-<div class="form-row"><div><label>Username</label><input name="username" required autofocus autocapitalize="off"></div></div>
-<div class="form-row"><div><label>Password</label><input type="password" name="password" required></div></div>
-<button class="big">Sign in</button>
-</form></div>{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block content %}
+<div class="card narrow login"><h1>RBRA Billing</h1><p class="muted">Staff sign-in. Residents use the private link in their bill email.</p>
+<form method="post">{{ csrf_field() }}<label>Username</label><input name="username" required autocomplete="username" autofocus>
+<label style="margin-top:10px">Password</label><input name="password" type="password" required autocomplete="current-password">
+<button style="margin-top:14px;width:100%">Sign in</button></form></div>{% endblock %}

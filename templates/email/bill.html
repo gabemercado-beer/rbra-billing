@@ -1,0 +1,16 @@
+{% include "_wrap_top.html" %}
+<p>Dear {{ b.holder_name }},</p>
+<p>Here is the {{ b.code }} bill for <b>{{ u.building }} {{ u.unit_no }}</b>.</p>
+<table style="width:100%;border-collapse:collapse;font-size:14px">
+{% for ln in lines %}<tr><td style="padding:6px 0;border-bottom:1px solid #eee">{{ ln.label }}{% if ln.estimated %} (estimated){% endif %}<br><span style="color:#64736d;font-size:12px">{{ ln.use|num(3) }} {{ ln.unit }} used</span></td><td style="text-align:right;border-bottom:1px solid #eee">₱{{ ln.amount|money }}</td></tr>{% endfor %}
+<tr><td style="padding:6px 0">This month's charges</td><td style="text-align:right">₱{{ b.current_charges|money }}</td></tr>
+<tr><td style="padding:6px 0">Balance before this bill</td><td style="text-align:right">₱{{ b.prev_balance|money }}</td></tr>
+{% if b.penalty %}<tr><td style="padding:6px 0">Late payment penalty</td><td style="text-align:right">₱{{ b.penalty|money }}</td></tr>{% endif %}
+<tr><td style="padding:10px 0;font-weight:700;font-size:17px;border-top:2px solid #2f5d50">Total due by {{ b.due_date }}</td><td style="text-align:right;font-weight:700;font-size:17px;border-top:2px solid #2f5d50">₱{{ b.total_due|money }}</td></tr>
+</table>
+<div style="background:#f3f5f2;border-radius:8px;padding:12px;margin-top:14px">
+<div style="font-size:12px;color:#64736d">Your payment reference</div><div style="font-size:22px;font-weight:800;letter-spacing:1px">{{ u.pay_ref }}</div>
+{% if S.bank_account_no %}<div style="font-size:13px;margin-top:6px">{{ S.bank_name }}{% if S.bank_branch %}, {{ S.bank_branch }}{% endif %}<br>Account name: {{ S.bank_account_name }}<br>Account no.: <b>{{ S.bank_account_no }}</b></div>{% endif %}
+<div style="font-size:12px;color:#64736d;margin-top:6px">{{ S.payment_note }}</div></div>
+<p style="margin-top:16px"><a href="{{ link }}" style="background:#2f5d50;color:#fff;padding:10px 16px;border-radius:7px;text-decoration:none;font-weight:600">See the full bill and meter photos</a></p>
+{% include "_wrap_bottom.html" %}

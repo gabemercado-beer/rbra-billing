@@ -1,0 +1,7 @@
+{% include "email/_wrap_top.html" %}
+<p>Dear {{ h.name }},</p>
+<p>{{ S.assoc_name }} now sends utility bills by email. Your unit {{ u.building }} {{ u.unit_no }} has its own private page with every bill, your electricity, water and gas use, the photos of your meter readings, and your payments.</p>
+<p><a href="{{ link }}" style="background:#2f5d50;color:#fff;padding:10px 16px;border-radius:7px;text-decoration:none;font-weight:600">Open your unit's page</a></p>
+<p>Your payment reference is <b>{{ u.pay_ref }}</b>. Please put it in the notes of every transfer so your payment is matched to your unit automatically.</p>
+<p style="font-size:12px;color:#64736d">Keep this link private: anyone with it can see your unit's bills. If it is shared by mistake, ask the office for a new one.</p>
+</div></div>

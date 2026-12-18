@@ -1,0 +1,43 @@
+{# one consolidated statement; expects ctx with b, u, lines, payments, others, last_total, summary #}
+{% set b = ctx.b %}{% set u = ctx.u %}
+<article class="bill">
+ <header class="bill-head">
+  <div><div class="assoc">{{ S.assoc_name }}</div><div class="small muted">{{ S.assoc_address }}{% if S.assoc_email %} · {{ S.assoc_email }}{% endif %}</div></div>
+  <div class="right"><div class="doc">Billing statement</div><div class="small">No. <b>{{ b.bill_no }}</b> · {{ b.code }}</div></div>
+ </header>
+ <div class="bill-meta">
+  <div><div class="small muted">Unit</div><b>{{ unit_label(u) }}</b><div>{{ b.holder_name }}</div></div>
+  <div><div class="small muted">Meters read</div>{{ b.read_date|longdate }}</div>
+  <div><div class="small muted">Bill date</div>{{ b.bill_date|longdate }}</div>
+  <div class="due"><div class="small muted">Please pay by</div><b>{{ b.due_date|longdate }}</b></div>
+ </div>
+ <table class="bill-lines">
+  <tr><th>Utility</th><th class="n">Previous</th><th class="n">Current</th><th class="n">Used</th><th class="n">Rate</th><th class="n">Amount ₱</th></tr>
+  {% for ln in ctx.lines %}
+   {% for mt in ln.meters %}<tr class="{{ 'sub' if not loop.first }}"><td>{% if loop.first %}<span class="pill {{ ln.utility }}">{{ ln.label }}</span>{% endif %}{% if mt.serial %} <span class="small muted">meter {{ mt.serial }}</span>{% endif %}{% if mt.estimated %} <span class="pill">estimated</span>{% endif %}</td>
+    <td class="n">{{ mt.prev|num(3) if mt.prev is not none }}</td><td class="n">{{ mt.value|num(3) if mt.value is not none }}</td>
+    <td class="n">{{ mt.use|num(3) }} {{ ln.unit }}</td>
+    <td class="n">{% if loop.first and ln.rate is not none %}₱{{ '%.4f'|format(ln.rate) }}{% endif %}</td>
+    <td class="n">{% if loop.last %}{{ ln.amount|money }}{% endif %}</td></tr>{% endfor %}
+   {% if ln.parts %}{% for p in ln.parts %}<tr class="sub"><td colspan="5" class="small muted">&nbsp;&nbsp;Water: {{ p.label }}{% if p.rate %}, {{ p.qty|num(2) }} × ₱{{ p.rate|money }}{% endif %}</td><td class="n small muted">{{ p.amount|money }}</td></tr>{% endfor %}{% endif %}
+  {% endfor %}
+  <tr class="total"><td colspan="5">This month's charges</td><td class="n">{{ b.current_charges|money }}</td></tr>
+ </table>
+ <table class="bill-sum">
+  <tr><td>Previous bill</td><td class="n">{{ ctx.last_total|money }}</td></tr>
+  {% for p in ctx.payments %}<tr><td>Payment received {{ p.pay_date }} (receipt {{ p.receipt_no }})</td><td class="n">−{{ p.amount|money }}</td></tr>{% endfor %}
+  {% for o in ctx.others %}<tr><td>{{ o.memo }}</td><td class="n">{{ '%+.2f'|format(o.amount) }}</td></tr>{% endfor %}
+  <tr><td><b>Balance before this bill</b></td><td class="n">{{ b.prev_balance|money }}</td></tr>
+  {% if b.penalty %}<tr><td>Late payment penalty</td><td class="n">{{ b.penalty|money }}</td></tr>{% endif %}
+  <tr><td>This month's charges</td><td class="n">{{ b.current_charges|money }}</td></tr>
+  <tr class="grand"><td>Total amount due</td><td class="n">₱{{ b.total_due|money }}</td></tr>
+ </table>
+ <div class="paybox">
+  <div><div class="small muted">Your payment reference</div><div class="ref">{{ u.pay_ref }}</div></div>
+  <div class="small">{% if S.bank_account_no %}<b>{{ S.bank_name }}</b>{% if S.bank_branch %}, {{ S.bank_branch }}{% endif %}<br>Account name: {{ S.bank_account_name }}<br>Account no.: <b>{{ S.bank_account_no }}</b><br>{% endif %}{{ S.payment_note }}</div>
+ </div>
+ {% if ctx.summary and ctx.summary.checks %}<div class="small muted how">How this month's rates were set:
+  {% for ut in UTILITIES %}{% set c = ctx.summary.checks.get(ut) %}{% if c and c.rate_note %}{{ UTIL_LABEL[ut] }}: {{ c.rate_note }}{{ '' if c.rate_note.endswith('.') else '.' }} {% endif %}{% endfor %}</div>{% endif %}
+ {% if not portal %}<div class="small muted">Your bills, usage, meter photos and payments: {{ portal_link(u.portal_token) }}</div>{% endif %}
+ <div class="small muted">{{ S.statement_note }}</div>
+</article>

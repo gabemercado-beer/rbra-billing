@@ -1,27 +1,12 @@
-{% extends "base.html" %}{% block content %}
-<h1>Record payment</h1>
-<form method="post" class="card" style="max-width:640px">
-<div class="form-row"><div><label>Unit</label>
-<select name="unit_id" id="unitsel" required><option value="">Choose unit…</option>
-{% for u in units %}<option value="{{ u.id }}" data-bal="{{ bals.get(u.id,0) }}" {{ 'selected' if sel==u.id }}>{{ u.building }}-{{ u.unit_no }} · {{ u.resident_name or '' }} · bal {{ bals.get(u.id,0)|money }}</option>{% endfor %}
-</select></div></div>
-<p id="balinfo" class="small"></p>
-<div class="form-row">
- <div><label>Amount</label><input name="amount" id="amt" inputmode="decimal" required></div>
- <div><label>Date received</label><input type="date" name="pay_date" value="{{ today }}"></div>
-</div>
-<div class="form-row">
- <div><label>Method</label><select name="method"><option>Cash</option><option>Bank transfer</option><option>Check</option><option>GCash</option><option>Maya</option><option>Other</option></select></div>
- <div><label>Reference / OR no.</label><input name="reference"></div>
-</div>
-<div class="form-row"><div><label>Note</label><input name="note"></div></div>
-<button name="then" value="receipt">Save &amp; print receipt</button> <button class="sec" name="then" value="next">Save &amp; record another</button>
-</form>
-{% endblock %}
-{% block scripts %}<script>
-const s=document.getElementById('unitsel'),i=document.getElementById('balinfo'),a=document.getElementById('amt');
-function u(){const o=s.selectedOptions[0];if(!o||!o.value){i.textContent='';return}const b=parseFloat(o.dataset.bal);
-i.innerHTML=b>0?'Outstanding balance: <b>'+b.toLocaleString(undefined,{minimumFractionDigits:2})+'</b>':'No outstanding balance'+(b<0?' (credit of '+(-b).toFixed(2)+')':'');
-if(b>0&&!a.value)a.value=b.toFixed(2);}
-s.addEventListener('change',()=>{a.value='';u()});u();
-</script>{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block content %}
+<h1>Record a payment</h1>
+<form method="post" class="card">{{ csrf_field() }}
+<div class="form-row"><div><label>Unit</label><select name="unit_id" required><option value="">Choose…</option>{% for u in units %}<option value="{{ u.id }}" {{ 'selected' if pre==u.id }}>{{ unit_label(u) }} · {{ u.pay_ref }} · owes ₱{{ bals.get(u.id, 0)|money }}</option>{% endfor %}</select></div>
+<div><label>Amount ₱</label><input name="amount" inputmode="decimal" required></div>
+<div><label>Date received</label><input type="date" name="pay_date" value="{{ today }}"></div></div>
+<div class="form-row"><div><label>Method</label><select name="method"><option>cash</option><option>bank transfer</option><option>GCash</option><option>Maya</option><option>check</option></select></div>
+<div><label>Reference (check no., transfer ref)</label><input name="reference"></div>
+<div><label>Paid by (if not the account holder)</label><input name="payer"></div>
+<div><label>Note</label><input name="note"></div></div>
+<button>Save and issue receipt</button></form>
+<p class="small muted">The payment goes on the unit's account straight away, pays the oldest charges first, and the receipt is emailed to the account holder.</p>{% endblock %}

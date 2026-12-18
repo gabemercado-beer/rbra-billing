@@ -1,8 +1,0 @@
-{% extends "base.html" %}{% block content %}
-<h1>Import units from CSV</h1>
-<div class="card">
-<p>Use one row per unit (or common-area meter). Existing units with the same building and unit number are updated, new ones are added, so you can re-import the file when the 25 new units arrive.</p>
-<p class="small">Columns: <code>{{ fields|join(', ') }}</code>. Only <b>building</b> and <b>unit_no</b> are required. <b>kind</b> is <code>residential</code> or <code>common</code>.</p>
-<p><a href="{{ url_for('units_template') }}">Download a template CSV</a> (opens in Excel).</p>
-<form method="post" enctype="multipart/form-data"><input type="file" name="file" accept=".csv,text/csv" required> <button>Import</button></form>
-</div>{% endblock %}

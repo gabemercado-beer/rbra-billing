@@ -1,118 +1,110 @@
-{% extends "base.html" %}{% block content %}
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block title %}Settings · RBRA{% endblock %}{% block content %}
 <h1>Settings</h1>
-<form method="post" class="card">
-<h2 style="margin-top:0">Association</h2>
-<div class="form-row">
- <div><label>Name (printed on bills)</label><input name="s_assoc_name" value="{{ S.assoc_name }}"></div>
- <div><label>Address</label><input name="s_assoc_address" value="{{ S.assoc_address }}"></div>
- <div><label>Currency label</label><input name="s_currency" value="{{ S.currency }}"></div>
-</div>
-<div class="form-row"><div><label>Payment instructions (printed on bills)</label><textarea name="s_payment_instructions" rows="2">{{ S.payment_instructions }}</textarea></div></div>
+<div class="tabs"><a href="#assoc">Association</a><a href="#bank">Payments</a><a href="#rules">Billing rules</a><a href="#water">Water tariff</a><a href="#users">Users</a><a href="#email">Email</a><a href="#import">Old data</a><a href="#backup">Backup</a><a href="#log">Activity</a></div>
 
-<h2>Billing cycle (default days for new months)</h2>
-<div class="form-row">
- <div><label>Reading day (previous month)</label><input name="s_reading_day" value="{{ S.reading_day }}"></div>
- <div><label>Bill day</label><input name="s_bill_day" value="{{ S.bill_day }}"></div>
- <div><label>Due day</label><input name="s_due_day" value="{{ S.due_day }}"></div>
-</div>
+<form method="post" class="card" id="assoc">{{ csrf_field() }}<input type="hidden" name="_section" value="assoc">
+<h2>Association</h2>
+<div class="form-row"><div><label>Name (on bills and emails)</label><input name="assoc_name" value="{{ S.assoc_name }}"></div>
+<div><label>Address</label><input name="assoc_address" value="{{ S.assoc_address }}"></div>
+<div><label>Office email (residents' replies go here)</label><input name="assoc_email" type="email" value="{{ S.assoc_email }}"></div>
+<div><label>Web address of this app</label><input name="public_url" value="{{ S.public_url }}" placeholder="{{ public or 'https://…' }}"></div></div>
+<p class="small muted">The web address is used in emailed links. Left empty, the host's own address is used{% if public %} ({{ public }}){% endif %}.</p>
+<button>Save</button></form>
 
-<h2>How each utility is charged</h2>
-<p class="small muted"><b>Posted rate</b> (RBRA practice since 2018): consumption × the rate entered on each billing month; LPG uses the LPG price and the two factors below. <b>Prorate</b>: the month's supplier bills are split by each meter's share of total consumption. <b>Fixed rate</b>: consumption × rate + fixed monthly charge, independent of the supplier bill. <b>Minimum use</b> bills each residential unit at least this much (e.g. 10 cu.m. of water), still within the supplier total in prorate mode.</p>
-<div class="tablewrap"><table><tr><th>Utility</th><th>Method</th><th>Unit label</th><th>Rate per unit</th><th>Fixed monthly</th><th>Minimum use</th></tr>
-{% for ut in UTILITIES %}<tr><td><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span></td>
-<td><select name="s_{{ ut }}_mode"><option value="posted">Posted rate (per month)</option><option value="prorate" {{ 'selected' if S[ut+'_mode']=='prorate' }}>Prorate supplier bill</option><option value="rate" {{ 'selected' if S[ut+'_mode']=='rate' }}>Fixed rate</option></select></td>
-<td><input name="s_{{ ut }}_unit" value="{{ S[ut+'_unit'] }}" style="width:80px"></td>
-<td><input name="s_{{ ut }}_rate" value="{{ S[ut+'_rate'] }}" style="width:100px"></td>
-<td><input name="s_{{ ut }}_fixed" value="{{ S[ut+'_fixed'] }}" style="width:100px"></td>
-<td><input name="s_{{ ut }}_min" value="{{ S[ut+'_min'] }}" style="width:80px"></td></tr>{% endfor %}</table></div>
+<form method="post" class="card" id="bank">{{ csrf_field() }}<input type="hidden" name="_section" value="bank">
+<h2>Payments</h2>
+<p class="small muted">Printed on every bill next to the unit's payment reference.</p>
+<div class="form-row"><div><label>Bank</label><input name="bank_name" value="{{ S.bank_name }}"></div><div><label>Branch</label><input name="bank_branch" value="{{ S.bank_branch }}"></div>
+<div><label>Account name</label><input name="bank_account_name" value="{{ S.bank_account_name }}"></div><div><label>Account number</label><input name="bank_account_no" value="{{ S.bank_account_no }}"></div></div>
+<div class="form-row"><div><label>Note under the bank details</label><textarea name="payment_note" rows="2">{{ S.payment_note }}</textarea></div></div>
+<button>Save</button></form>
+
+<form method="post" class="card" id="rules">{{ csrf_field() }}<input type="hidden" name="_section" value="rules">
+<h2>Billing rules</h2>
 <div class="form-row">
- <div><label>LPG factor A</label><input name="s_gas_factor_a" value="{{ S.gas_factor_a }}"></div>
- <div><label>LPG factor B</label><input name="s_gas_factor_b" value="{{ S.gas_factor_b }}"></div>
-</div>
-<h2>Statement</h2>
-<div class="form-row">
- <div><label>Title</label><input name="s_statement_title" value="{{ S.statement_title }}"></div>
- <div><label>Site name (after the building name)</label><input name="s_statement_site" value="{{ S.statement_site }}"></div>
-</div>
-<div class="form-row"><div><label>Note under the totals</label><textarea name="s_statement_disclaimer" rows="2">{{ S.statement_disclaimer }}</textarea></div></div>
-<div class="form-row">
- <div><label>Prepared by</label><input name="s_prepared_by" value="{{ S.prepared_by }}"></div>
- <div><label>Title</label><input name="s_prepared_title" value="{{ S.prepared_title }}"></div>
- <div><label>Noted by</label><input name="s_noted_by" value="{{ S.noted_by }}"></div>
- <div><label>Title</label><input name="s_noted_title" value="{{ S.noted_title }}"></div>
+ <div><label>Electricity</label><select name="elec_mode"><option value="prorate" {{ 'selected' if S.elec_mode=='prorate' }}>Split the BENECO bill by kWh</option><option value="posted" {{ 'selected' if S.elec_mode=='posted' }}>Price per kWh entered each month</option></select></div>
+ <div><label>Gas</label><select name="gas_mode"><option value="posted" {{ 'selected' if S.gas_mode=='posted' }}>LPG formula: A × B × LPG price</option><option value="prorate" {{ 'selected' if S.gas_mode=='prorate' }}>Split EchoGas purchases by use</option></select></div>
+ <div><label>LPG factor A</label><input name="gas_factor_a" value="{{ S.gas_factor_a }}"></div><div><label>LPG factor B</label><input name="gas_factor_b" value="{{ S.gas_factor_b }}"></div>
 </div>
 <div class="form-row">
- <div><label>Common-area meters</label><select name="s_common_handling"><option value="association">Charged to the association (not to residents)</option><option value="spread" {{ 'selected' if S.common_handling=='spread' }}>Spread equally over residential units</option></select></div>
- <div><label>Flag readings above N × recent average</label><input name="s_spike_factor" value="{{ S.spike_factor }}"></div>
+ <div><label>Late penalty, % of the whole unpaid bill</label><input name="penalty_pct" value="{{ S.penalty_pct }}"></div>
+ <div><label>Grace days after the due date</label><input name="penalty_grace_days" value="{{ S.penalty_grace_days }}"></div>
+ <div><label>Reminder, days before the due date</label><input name="reminder_days_before_due" value="{{ S.reminder_days_before_due }}"></div>
 </div>
-
-<h2>Late payment penalty</h2>
-<p class="small muted">Not decided by the board yet, so it is 0 by default. BENECO charges 10% on overdue amounts. When set, the penalty is added to the next bill for any unpaid balance after the previous due date plus grace days.</p>
 <div class="form-row">
- <div><label>Penalty rate (%)</label><input name="s_penalty_rate" value="{{ S.penalty_rate }}"></div>
- <div><label>Applied to</label><select name="s_penalty_basis"><option value="elec">Unpaid electricity only</option><option value="all" {{ 'selected' if S.penalty_basis=='all' }}>Whole unpaid balance</option></select></div>
- <div><label>Grace days after due date</label><input name="s_penalty_grace_days" value="{{ S.penalty_grace_days }}"></div>
+ <div><label>Reading day (month before)</label><input name="read_day" value="{{ S.read_day }}"></div><div><label>Bill day</label><input name="bill_day" value="{{ S.bill_day }}"></div><div><label>Due day</label><input name="due_day" value="{{ S.due_day }}"></div>
+ <div><label>Flag use above × usual</label><input name="spike_factor" value="{{ S.spike_factor }}"></div><div><label>Months averaged for estimates</label><input name="estimate_months" value="{{ S.estimate_months }}"></div>
+</div>
+<div class="form-row"><div><label>Note at the bottom of each bill</label><textarea name="statement_note" rows="2">{{ S.statement_note }}</textarea></div></div>
+<label><input type="checkbox" name="ai_ocr_enabled_box" value="1" {{ 'checked' if S.ai_ocr_enabled=='1' }}> Offer "Ask AI to read" on meter photos (needs ANTHROPIC_API_KEY on the host; each read is a paid call)</label>
+<p class="small muted">Common areas are always carried by the association. Changes apply to bills issued from now on; issued bills keep the rules they were made with.</p>
+<button>Save</button></form>
+
+<div class="card" id="water"><h2>Water tariff (Baguio Water District, residential)</h2>
+<p class="small muted">Each unit's water is priced as BWD prices a residential connection: the minimum charge covers the first cu.m., then each block has its price per cu.m. "Up to" is where the block ends (cumulative cu.m.); leave the last one empty for "and above".</p>
+{% for t in tariffs %}{% set blocks = t.blocks|fromjson %}
+<form method="post" action="{{ url_for('settings_tariff') }}" class="tariff">{{ csrf_field() }}
+ <div class="form-row"><div><label>Takes effect</label><input type="date" name="effective_from" value="{{ t.effective_from }}"></div>
+ <div><label>Minimum covers (cu.m.)</label><input name="min_cu" value="{{ t.min_cu|num }}"></div><div><label>Minimum charge ₱</label><input name="min_charge" value="{{ t.min_charge|num }}"></div>
+ <div><label>Note</label><input name="note" value="{{ t.note or '' }}"></div></div>
+ <table class="mini"><tr><th>Block up to (cu.m.)</th><th>₱ per cu.m.</th></tr>
+ {% for i in range(6) %}{% set bl = blocks[i] if i < blocks|length else None %}<tr><td><input name="upto_{{ i }}" value="{{ bl[0]|num if bl and bl[0] is not none }}" style="width:100px"></td><td><input name="rate_{{ i }}" value="{{ bl[1]|num if bl }}" style="width:100px"></td></tr>{% endfor %}</table>
+ {% if not blocks %}<p class="warn small">No rates above the minimum yet: use above {{ t.min_cu|num }} cu.m. is billed at zero until they are added.</p>{% endif %}
+ <button class="small">Save this tariff</button> <button class="small sec" name="action" value="delete" onclick="return confirm('Delete this tariff?')">Delete</button></form>{% endfor %}
+ <details><summary>Add a new tariff (when BWD changes its rates)</summary>
+ <form method="post" action="{{ url_for('settings_tariff') }}">{{ csrf_field() }}
+ <div class="form-row"><div><label>Takes effect</label><input type="date" name="effective_from" required></div><div><label>Minimum covers (cu.m.)</label><input name="min_cu" value="10"></div>
+ <div><label>Minimum charge ₱</label><input name="min_charge" required></div><div><label>Note</label><input name="note"></div></div>
+ <table class="mini"><tr><th>Block up to (cu.m.)</th><th>₱ per cu.m.</th></tr>{% for i in range(6) %}<tr><td><input name="upto_{{ i }}" style="width:100px"></td><td><input name="rate_{{ i }}" style="width:100px"></td></tr>{% endfor %}</table>
+ <button class="small">Add tariff</button></form></details>
 </div>
 
-<h2>AI meter reading (optional, paid)</h2>
-<p class="small muted">The built-in photo reader is free and runs on the phone. You can also add an "Ask AI to read" button that sends the photo to Anthropic's Claude API. This needs an API key from console.anthropic.com and an internet connection, and each read is a paid API call. A person still confirms every value.</p>
-<div class="form-row">
- <div><label style="color:var(--ink)"><input type="checkbox" name="ai_ocr_enabled" value="1" {{ 'checked' if S.ai_ocr_enabled=='1' }}> Enable "Ask AI to read" button</label></div>
- <div><label>Model</label><input name="s_ai_model" value="{{ S.ai_model }}"></div>
- <div><label>API key {% if S.anthropic_api_key %}(saved, leave blank to keep){% endif %}</label><input name="s_anthropic_api_key" type="password" autocomplete="off">
- {% if S.anthropic_api_key %}<label style="color:var(--ink)"><input type="checkbox" name="clear_api_key" value="1"> remove saved key</label>{% endif %}</div>
-</div>
-<button>Save settings</button>
-</form>
-
-<form method="post" action="{{ url_for('buildings_save') }}" class="card" id="buildings">
-<h2 style="margin-top:0">Buildings</h2>
-<p class="small muted">The order here is the order used everywhere: the meter-reading route, unit lists, bills and reports. Renaming a building updates all its units. Tick "common" for the building that holds common-area meters (new units there default to common-area type).</p>
-<div class="tablewrap"><table><tr><th>Order</th><th>Name</th><th>Common areas</th><th class="n">Units</th><th>Remove</th></tr>
-{% for b in blds %}<tr><input type="hidden" name="bid" value="{{ b.id }}">
-<td><input name="order_{{ b.id }}" value="{{ b.sort_order }}" style="width:70px" inputmode="numeric"></td>
-<td><input name="name_{{ b.id }}" value="{{ b.name }}"></td>
-<td><input type="checkbox" name="common_{{ b.id }}" value="1" {{ 'checked' if b.is_common }}></td>
-<td class="n"><a href="{{ url_for('units', building=b.name) }}">{{ b.n }}</a></td>
-<td>{% if not b.n %}<input type="checkbox" name="del_{{ b.id }}" value="1">{% endif %}</td></tr>{% endfor %}
-<tr><td></td><td><input name="new_name" placeholder="add a building"></td><td colspan="3"></td></tr></table></div>
-<button>Save buildings</button></form>
-
-<div class="card" id="users">
-<h2 style="margin-top:0">Users</h2>
-<p class="small muted"><b>admin</b>: everything incl. settings and finalizing months. <b>staff</b>: units, readings, bills, payments, reports. <b>reader</b>: meter reading only.</p>
-<div class="tablewrap"><table><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th></th></tr>
-{% for u in users %}<tr><td>{{ u.username }}</td><td>{{ u.full_name or '' }}</td><td>{{ u.role }}</td><td>{{ 'active' if u.active else 'disabled' }}</td>
-<td><form method="post" action="{{ url_for('users_save') }}" style="display:inline"><input type="hidden" name="action" value="toggle"><input type="hidden" name="uid" value="{{ u.id }}"><button class="sec small">{{ 'Disable' if u.active else 'Enable' }}</button></form>
-<form method="post" action="{{ url_for('users_save') }}" style="display:inline"><input type="hidden" name="action" value="reset"><input type="hidden" name="uid" value="{{ u.id }}"><input name="password" type="password" placeholder="new password" style="width:130px"><button class="sec small">Reset</button></form></td></tr>{% endfor %}</table></div>
-<form method="post" action="{{ url_for('users_save') }}" class="toolbar"><input type="hidden" name="action" value="add">
- <div><label>Username</label><input name="username" required></div><div><label>Full name</label><input name="full_name"></div>
- <div><label>Role</label><select name="role"><option>reader</option><option>staff</option><option>admin</option></select></div>
- <div><label>Password</label><input name="password" type="password" required></div><button>Add user</button></form>
+<div class="card" id="users"><h2>Users</h2>
+<p class="small muted">Admin: everything, including issuing bills, corrections and voids. Staff: units, months, review list, payments. Reader: meter reading only.</p>
+<div class="tablewrap"><table><tr><th>User</th><th>Email</th><th>Role</th><th>Active</th><th>New password</th><th></th></tr>
+{% for x in users %}<tr><td>{{ x.username }}<div class="small muted">{{ x.full_name or '' }}</div></td>
+<td><input form="uf{{ x.id }}" name="email" value="{{ x.email or '' }}"></td>
+<td><select form="uf{{ x.id }}" name="role">{% for r in ['admin','staff','reader'] %}<option {{ 'selected' if x.role==r }}>{{ r }}</option>{% endfor %}</select></td>
+<td><input form="uf{{ x.id }}" type="checkbox" name="active" value="1" {{ 'checked' if x.active }}></td><td><input form="uf{{ x.id }}" name="password" type="password" placeholder="leave empty to keep"></td>
+<td><form id="uf{{ x.id }}" method="post" action="{{ url_for('settings_users') }}">{{ csrf_field() }}<input type="hidden" name="action" value="update"><input type="hidden" name="uid" value="{{ x.id }}"><button class="small sec">Save</button></form></td></tr>{% endfor %}</table></div>
+<form method="post" action="{{ url_for('settings_users') }}" class="form-row">{{ csrf_field() }}<input type="hidden" name="action" value="add">
+<div><label>Username</label><input name="username" required></div><div><label>Full name</label><input name="full_name"></div><div><label>Email</label><input name="email" type="email"></div>
+<div><label>Role</label><select name="role"><option>reader</option><option>staff</option><option>admin</option></select></div><div><label>Password</label><input name="password" type="password" required></div><div><button>Add user</button></div></form>
+<h3>Buildings</h3>
+<div class="tablewrap"><table><tr><th>Name</th><th>Code (in payment references)</th><th>Order</th><th></th></tr>
+{% for b in buildings %}<tr><td><input form="bf{{ b.id }}" name="name" value="{{ b.name }}"></td><td><code>{{ b.code }}</code></td><td><input form="bf{{ b.id }}" name="sort_order" value="{{ b.sort_order }}" style="width:70px"></td>
+<td><form id="bf{{ b.id }}" method="post" action="{{ url_for('settings_buildings') }}">{{ csrf_field() }}<input type="hidden" name="bid" value="{{ b.id }}"><button class="small sec">Save</button></form></td></tr>{% endfor %}</table></div>
+<form method="post" action="{{ url_for('settings_buildings') }}" class="toolbar">{{ csrf_field() }}<input type="hidden" name="action" value="add"><div><label>New building</label><input name="name" required></div><div><label>3-letter code</label><input name="code" maxlength="4" required style="width:80px"></div><button class="sec">Add</button></form>
 </div>
 
-<div class="card" id="history">
-<h2 style="margin-top:0">Old system history</h2>
-{% if hist and hist.n %}
-<p>Imported: {{ hist.n }} months, {{ hist.first }} to {{ hist.last }}. These months are read-only.</p>
-{% else %}
-<p>Not imported yet. Upload <code>accounts.json</code> from the project's migration folder. It takes about a minute.
-Each account then opens at the Total Amount Due on its last old statement.</p>
-{% endif %}
-<form method="post" action="{{ url_for('import_history') }}" enctype="multipart/form-data" class="toolbar"
-      onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Importing…'">
-<input type="file" name="file" accept=".json,application/json" required>
-{% if hist and hist.n %}<label class="small"><input type="checkbox" name="replace" value="1" required> replace the imported history</label>{% endif %}
-<button>Import history</button></form>
+<div class="card" id="email"><h2>Email</h2>
+{% if smtp %}<p class="ok">Email is set up: sending through {{ smtp.host }} as {{ smtp['from'] }}.</p>
+{% else %}<p class="warn">Email isn't set up yet. Bills and reminders wait in the outbox until it is, then go out automatically.</p>{% endif %}
+{% if smtp and smtp.source == 'host' %}<p class="small muted">These come from the host's environment settings, which take priority over the form below.</p>{% endif %}
+<form method="post" action="{{ url_for('settings') }}">{{ csrf_field() }}<input type="hidden" name="_section" value="email">
+<div class="form-row"><div><label>Mail server</label><input name="smtp_host" value="{{ S.smtp_host or '' }}" placeholder="smtp.gmail.com"></div>
+<div><label>Port</label><input name="smtp_port" value="{{ S.smtp_port or '' }}" placeholder="587" style="width:90px"></div>
+<div><label>Sign-in (usually the email address)</label><input name="smtp_user" value="{{ S.smtp_user or '' }}" autocomplete="off"></div>
+<div><label>Password{% if S.smtp_password %} (saved; leave empty to keep){% endif %}</label><input name="smtp_password" type="password" autocomplete="new-password"></div>
+<div><label>Send as (shown to residents)</label><input name="smtp_from" value="{{ S.smtp_from or '' }}" placeholder="RBRA Billing &lt;billing@…&gt;"></div></div>
+<p class="small muted">With Gmail or Google Workspace: server smtp.gmail.com, port 587, your address, and an "app password" made at myaccount.google.com › Security › App passwords (your normal password won't work).</p>
+<button>Save</button> {% if S.smtp_host %}<button class="sec small" name="smtp_clear" value="1" onclick="return confirm('Remove the saved email settings?')">Remove</button>{% endif %}</form>
+<p class="small">Outbox: {{ counts.get('sent', 0) }} sent · {{ counts.get('queued', 0) }} waiting · {{ counts.get('failed', 0) }} failed</p>
+<form method="post" action="{{ url_for('settings_email') }}" class="toolbar">{{ csrf_field() }}<input type="hidden" name="action" value="test"><div><label>Send a test to</label><input name="to" type="email" value="{{ me.email or '' }}"></div><button class="sec">Send test</button></form>
+<form method="post" action="{{ url_for('settings_email') }}">{{ csrf_field() }}<button class="small sec">Send waiting messages now</button></form>
+<details><summary class="small">Last 30 messages</summary><div class="tablewrap"><table><tr><th>When</th><th>To</th><th>Subject</th><th>Status</th></tr>
+{% for o in outbox %}<tr><td class="small">{{ o.created_at[:16] }}</td><td class="small">{{ o.to_email }}</td><td class="small">{{ o.subject }}</td><td class="small {{ 'bad' if o.status=='failed' }}">{{ o.status }}{% if o.error %}: {{ o.error[:80] }}{% endif %}</td></tr>{% endfor %}</table></div></details>
 </div>
 
-<div class="card">
-<h2 style="margin-top:0">Backup</h2>
-<p>Everything lives in one database file (<code>data/rbra.db</code>) plus the photos folder. Download a backup at least monthly, after finalizing, and keep a copy off this PC (USB drive or cloud folder).</p>
-<p><a class="btn" href="{{ url_for('backup') }}">Download database backup</a> <a class="btn sec" href="{{ url_for('backup', photos=1) }}">Backup incl. photos (large)</a></p>
-</div>
+<div class="card" id="import"><h2>Set up from the old data</h2>
+<p class="small">Upload <code>accounts.json</code> (made from the old spreadsheets). It creates each unit, its account holder history, its meters with the last old reading as the starting point, and keeps every old statement as read-only history. Balances are not carried: every account starts at ₱0 on {{ S.go_live|longdate }}. Running it again updates units without duplicating them.</p>
+<p class="small muted">{{ n_units }} units in the system now.</p>
+<form method="post" action="{{ url_for('settings_import') }}" enctype="multipart/form-data">{{ csrf_field() }}<input type="file" name="file" accept=".json,application/json" required> <button>Set up</button></form></div>
 
-<div class="card"><h2 style="margin-top:0">Activity log (latest 50)</h2>
-<div class="tablewrap"><table><tr><th>When</th><th>User</th><th>Action</th><th>Detail</th></tr>
-{% for l in log %}<tr class="small"><td>{{ l.ts }}</td><td>{{ l.username }}</td><td>{{ l.action }}</td><td>{{ l.detail or '' }}</td></tr>{% endfor %}</table></div></div>
+<div class="card" id="backup"><h2>Backup</h2>
+<p class="small">The host keeps a copy of the database every night (last 14 days). You can also download one.</p>
+<a class="btn sec" href="{{ url_for('backup') }}">Download the database</a> <a class="btn sec" href="{{ url_for('backup', files=1) }}">Database with photos and scans</a></div>
+
+<div class="card" id="log"><h2>Activity</h2><div class="tablewrap"><table><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr>
+{% for a in log %}<tr><td class="small">{{ a.ts }}</td><td class="small">{{ a.username }}</td><td class="small">{{ a.action }}</td><td class="small">{{ a.detail }}</td></tr>{% endfor %}</table></div></div>
 {% endblock %}

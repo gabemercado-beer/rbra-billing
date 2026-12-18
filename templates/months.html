@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf_field, status_pill %}{% block title %}Months · RBRA{% endblock %}{% block content %}
+<h1>Billing months</h1>
+<p class="muted small">Each month opens by itself a day before its reading date. Month {{ nxt }} = the bill issued in that month for readings taken on the {{ S.read_day }}th of the month before.</p>
+<form method="post" action="{{ url_for('month_new') }}" class="toolbar">{{ csrf_field() }}<div><label>Open a month now</label><input name="code" value="{{ nxt }}" pattern="\d{4}-\d{2}" style="width:110px"></div><button>Open</button></form>
+<div class="tablewrap"><table><tr><th>Month</th><th>Reading date</th><th>Bill date</th><th>Due</th><th>Status</th></tr>
+{% for m in rows %}<tr><td><a href="{{ url_for('month_view', mid=m.id) }}">{{ m.code }}</a></td><td>{{ m.read_date }}</td><td>{{ m.bill_date }}</td><td>{{ m.due_date }}</td><td>{{ status_pill(m.status) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No months yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

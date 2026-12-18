@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Preview {{ m.code }} · RBRA{% endblock %}{% block content %}
+<h1>Every bill for {{ m.code }}, before issuing</h1>
+<p><a href="{{ url_for('month_view', mid=m.id) }}">Back to the month</a></p>
+{% for b in res.blockers %}<div class="flash error">{{ b }}</div>{% endfor %}
+{% for w in res.warnings %}<div class="flash warnbox">{{ w }}</div>{% endfor %}
+<div class="tablewrap"><table><tr><th>Unit</th><th>Account holder</th>{% for ut in UTILITIES %}<th class="n">{{ UTIL_LABEL[ut] }} use</th><th class="n">₱</th>{% endfor %}<th class="n">This month</th><th class="n">Before</th><th class="n">Penalty</th><th class="n">Total due</th></tr>
+{% for r in res.units %}{% set by = {} %}{% for ln in r.lines %}{% set _ = by.update({ln.utility: ln}) %}{% endfor %}
+<tr class="{{ 'common' if r.kind == 'common' }} {{ 'flag' if r.estimated }}"><td>{{ unit_label(r.unit) }}{% if r.estimated %} <span class="pill">estimated</span>{% endif %}</td><td class="small">{{ r.holder_name if r.kind != 'common' else 'carried by the association' }}{% if r.kind != 'common' and not r.holder_email %} <span class="warn">(no email)</span>{% endif %}</td>
+{% for ut in UTILITIES %}{% set ln = by.get(ut) %}<td class="n">{{ ln.use|num(2) if ln }}</td><td class="n">{{ ln.amount|money if ln }}</td>{% endfor %}
+<td class="n">{{ r.current|money }}</td><td class="n">{{ r.prev_balance|money if r.kind != 'common' }}</td><td class="n">{{ r.penalty|money if r.penalty }}</td><td class="n"><b>{{ r.total_due|money if r.kind != 'common' }}</b></td></tr>{% endfor %}</table></div>
+{% endblock %}

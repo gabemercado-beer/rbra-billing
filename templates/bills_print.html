@@ -1,0 +1,4 @@
+{% extends "portal_base.html" if portal else "base.html" %}{% block title %}Bills · RBRA{% endblock %}{% block content %}
+<div class="toolbar noprint"><button onclick="window.print()">Print or save as PDF</button>{% if portal %}<a class="btn sec" href="{{ url_for('portal', token=token) }}">Back to your page</a>{% endif %}</div>
+{% for ctx in bills %}{% include "_bill.html" %}{% else %}<p>No bills.</p>{% endfor %}
+{% endblock %}

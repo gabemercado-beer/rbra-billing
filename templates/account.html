@@ -1,8 +1,7 @@
-{% extends "base.html" %}{% block content %}
-<h1>My account</h1>
-<div class="card" style="max-width:440px">
-<p>Signed in as <b>{{ me.username }}</b> ({{ me.role }}).</p>
-<form method="post">
-<div class="form-row"><div><label>Current password</label><input type="password" name="old" required></div></div>
-<div class="form-row"><div><label>New password</label><input type="password" name="new" required></div></div>
-<button>Change password</button></form></div>{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block content %}
+<div class="card narrow"><h1>Your account</h1>
+<form method="post">{{ csrf_field() }}
+<div class="form-row"><div><label>Email (for reminders)</label><input name="email" type="email" value="{{ me.email or '' }}"></div></div>
+<div class="form-row"><div><label>Current password</label><input name="old" type="password" required></div>
+<div><label>New password</label><input name="new" type="password" required></div></div>
+<button>Save</button></form></div>{% endblock %}

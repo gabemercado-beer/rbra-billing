@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block content %}
+<h1>Upload the bank statement</h1>
+<div class="card"><p>Download the transactions from the bank or e-wallet as a CSV file and upload it here. Every money-in line whose description contains a unit's payment reference (for example <code>FOR-305</code> or <code>FOR305</code>) becomes a payment on that unit, with a receipt emailed to the holder. Lines without a reference go to the review list. Uploading the same file twice is safe.</p>
+<form method="post" enctype="multipart/form-data">{{ csrf_field() }}<input type="file" name="file" accept=".csv,text/csv" required> <button>Upload and match</button></form>
+<p class="small muted">The file needs a header row with a date column, an amount or credit column, and a description, remarks or reference column.</p></div>{% endblock %}

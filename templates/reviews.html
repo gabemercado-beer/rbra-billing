@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block title %}Review list · RBRA{% endblock %}{% block content %}
+<h1>Review list</h1>
+<div class="tabs"><a href="?show=open" class="{{ 'on' if show=='open' }}">Open</a><a href="?show=resolved" class="{{ 'on' if show=='resolved' }}">Resolved</a></div>
+{% if not items %}<div class="card ok">{{ 'Nothing needs a person right now.' if show == 'open' else 'Nothing resolved yet.' }}</div>{% endif %}
+{% for it in items %}{% set rv = it.rv %}
+<div class="card review">
+  <div class="small muted">{{ rv.created_at[:16] }}{% if rv.code %} · {{ rv.code }}{% endif %}{% if it.unit %} · <a href="{{ url_for('unit_view', uid=it.unit.id) }}">{{ unit_label(it.unit) }}</a>{% endif %}</div>
+  <p><b>{{ rv.detail }}</b></p>
+  {% if show == 'resolved' %}<p class="small">Resolved by {{ rv.resolved_by }} on {{ (rv.resolved_at or '')[:16] }}: {{ rv.resolution }}</p>
+  {% elif rv.kind in ('reading_low', 'reading_high') and it.reading %}{% set r = it.reading %}
+    <div class="photos">
+      {% if r.photo %}<figure><a href="{{ url_for('photo', rel=r.photo) }}" target="_blank"><img src="{{ url_for('photo', rel=r.photo) }}" alt="this month's photo"></a><figcaption>This month: {{ r.value|num(3) }}</figcaption></figure>{% else %}<p class="small muted">No photo with this reading.</p>{% endif %}
+      {% if it.last_photo %}<figure><a href="{{ url_for('photo', rel=it.last_photo.photo) }}" target="_blank"><img src="{{ url_for('photo', rel=it.last_photo.photo) }}" alt="last photo"></a><figcaption>{{ it.last_photo.code }}</figcaption></figure>{% endif %}
+    </div>
+    <p class="small">Previous {{ r.prev_value|num(3) }} → now {{ r.value|num(3) }} (use {{ r.consumption|num(3) }}). Read by {{ r.read_by }}{% if r.note %}; note: {{ r.note }}{% endif %}.</p>
+    <div class="actions">
+      <form method="post" action="{{ url_for('review_act', rid=rv.id) }}">{{ csrf_field() }}<input type="hidden" name="action" value="accept"><input name="note" placeholder="why it's right (optional)"><button class="small">The reading is right</button></form>
+      <form method="post" action="{{ url_for('review_act', rid=rv.id) }}">{{ csrf_field() }}<input type="hidden" name="action" value="correct"><input name="value" placeholder="correct reading" inputmode="decimal" required style="width:130px"><input type="hidden" name="confirm" value="1"><button class="small sec">Fix the number</button></form>
+      {% if rv.kind == 'reading_low' %}<details><summary class="small">The meter was replaced</summary>
+      <form method="post" action="{{ url_for('review_act', rid=rv.id) }}" class="form-row" style="margin-top:8px">{{ csrf_field() }}<input type="hidden" name="action" value="replace">
+        <div><label>Old meter's final reading</label><input name="final" value="{{ r.prev_value|num(3) }}" inputmode="decimal"></div>
+        <div><label>New meter's starting reading</label><input name="new_start" value="0" inputmode="decimal"></div>
+        <div><label>New meter's reading now</label><input name="new_value" value="{{ r.value|num(3) }}" inputmode="decimal"></div>
+        <div><label>New meter serial</label><input name="serial"></div>
+        <div><button class="small">Record the new meter</button></div></form></details>{% endif %}
+    </div>
+  {% elif rv.kind == 'payment_unmatched' and it.bank %}
+    <div class="actions">
+      <form method="post" action="{{ url_for('review_act', rid=rv.id) }}">{{ csrf_field() }}<input type="hidden" name="action" value="assign">
+        <select name="unit_id" required><option value="">Choose the unit…</option>{% for u in units %}<option value="{{ u.id }}">{{ unit_label(u) }} ({{ u.pay_ref }})</option>{% endfor %}</select>
+        <button class="small">Assign and send receipt</button></form>
+      <form method="post" action="{{ url_for('review_act', rid=rv.id) }}">{{ csrf_field() }}<input type="hidden" name="action" value="ignore"><input name="note" placeholder="what it is"><button class="small sec">Not a unit payment</button></form>
+    </div>
+  {% elif rv.kind == 'dispute' and it.dispute %}
+    <blockquote>{{ it.dispute.message }}</blockquote>{% if it.dispute.contact %}<p class="small">Contact given: {{ it.dispute.contact }}</p>{% endif %}
+    <form method="post" action="{{ url_for('review_act', rid=rv.id) }}">{{ csrf_field() }}<input type="hidden" name="action" value="reply">
+      <textarea name="reply" rows="3" style="width:100%" placeholder="Your reply. It shows on the resident's page and is emailed to them." required></textarea><button class="small">Send reply</button></form>
+    <p class="small muted">If the bill was wrong, add a correction with a reason on the <a href="{{ url_for('unit_view', uid=rv.unit_id) }}">unit's page</a> first.</p>
+  {% else %}
+    <form method="post" action="{{ url_for('review_act', rid=rv.id) }}" class="actions">{{ csrf_field() }}<input type="hidden" name="action" value="resolve"><input name="note" placeholder="what was done, e.g. payment plan agreed" style="min-width:260px"><button class="small">Mark done</button>
+    {% if rv.unit_id %}<a class="btn small sec" href="{{ url_for('payment_new', unit=rv.unit_id) }}">Record payment</a>{% endif %}</form>
+  {% endif %}
+</div>{% endfor %}
+{% endblock %}

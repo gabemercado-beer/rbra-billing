@@ -1,62 +1,52 @@
-{% extends "base.html" %}{% block title %}Read meters · RBRA{% endblock %}{% block content %}
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block title %}Read meters · RBRA{% endblock %}{% block content %}
 <div class="capture">
+{% if not m %}<div class="card">No month is open for readings right now.</div>{% else %}
 <form class="toolbar" method="get">
-  <div><label>Month</label><select name="period" onchange="this.form.submit()">{% for x in periods_open %}<option value="{{ x.id }}" {{ 'selected' if x.id==p.id }}>{{ x.code }}</option>{% endfor %}{% if p.status=='finalized' %}<option selected value="{{ p.id }}">{{ p.code }} (finalized)</option>{% endif %}</select></div>
   <div><label>Utility</label><select name="utility" onchange="this.form.submit()">{% for u in UTILITIES %}<option value="{{ u }}" {{ 'selected' if u==ut }}>{{ UTIL_LABEL[u] }}</option>{% endfor %}</select></div>
   <div><label>Building</label><select name="building" onchange="this.form.submit()"><option value="">All</option>{% for b in buildings %}<option {{ 'selected' if b==building }}>{{ b }}</option>{% endfor %}</select></div>
 </form>
-<p class="small muted">{{ done|length }} of {{ rows|length }} {{ UTIL_LABEL[ut]|lower }} meters read for {{ p.code }}.</p>
+<p class="small muted">{{ m.code }}: {{ meters|length - pending|length }} of {{ meters|length }} {{ UTIL_LABEL[ut]|lower }} meters read.</p>
 
-{% if p.status == 'finalized' %}
-  <div class="card">This month is finalized; readings can no longer be changed.</div>
-{% elif sel %}
-{% set u = sel.unit %}{% set r = sel.r %}
-<form method="post" enctype="multipart/form-data" class="card" id="capform">
-  <input type="hidden" name="period" value="{{ p.id }}"><input type="hidden" name="utility" value="{{ ut }}">
-  <input type="hidden" name="building" value="{{ building }}"><input type="hidden" name="unit_id" value="{{ u.id }}">
+{% if sel %}{% set mt = sel.m %}{% set r = sel.r %}
+<form method="post" enctype="multipart/form-data" class="card" id="capform">{{ csrf_field() }}
+  <input type="hidden" name="utility" value="{{ ut }}"><input type="hidden" name="building" value="{{ building }}">
+  <input type="hidden" name="meter_id" value="{{ mt.id }}">
   <input type="hidden" name="ocr_value" id="ocr_value"><input type="hidden" name="ocr_source" id="ocr_source">
-  <div class="unitname">{{ u.building }}-{{ u.unit_no }}</div>
-  <div class="small muted">{{ u.resident_name or '' }} · meter {{ u[ut+'_meter'] }}</div>
-  <div class="prev">Previous reading: <b id="prevtxt">{{ sel.prev|num(3) }}</b>{% if sel.avg %} · usual use ≈ {{ sel.avg|num }} {{ S[ut+'_unit'] }}{% endif %}
-    {% if last_photo %}<br><a href="{{ url_for('photo', rel=last_photo.path) }}" target="_blank">See last photo{% if last_photo.code %} ({{ last_photo.code }}){% endif %}</a>{% endif %}
-    {% if r and r.curr_value is not none %}<br><span class="warn">Already read: {{ r.curr_value|num(3) }}. Saving replaces it.</span>{% endif %}</div>
+  <div class="unitname">{{ mt.building }} {{ mt.unit_no if mt.kind != 'common' else 'common areas' }}</div>
+  <div class="small muted">{{ sel.holder }}{% if mt.serial %} · meter {{ mt.serial }}{% endif %}</div>
+  <div class="prev">Previous reading: <b>{{ sel.prev|num(3) }}</b>{% if sel.avg %} · usual use about {{ sel.avg|round(1)|num(1) }} {{ UTIL_UNIT[ut] }}{% endif %}
+    {% if sel.last_photo %}<br><a href="{{ url_for('photo', rel=sel.last_photo.photo) }}" target="_blank">See last photo ({{ sel.last_photo.code }})</a>{% endif %}
+    {% if r and not r.estimated %}<br><span class="warn">Already read: {{ r.value|num(3) }}. Saving replaces it.</span>{% elif r %}<br><span class="muted">Estimated at {{ r.value|num(3) }}; a real reading replaces it.</span>{% endif %}</div>
 
-  <label class="photo-btn" style="margin-top:12px">📷 Take / choose meter photo
+  <label class="photo-btn" style="margin-top:12px">📷 Take or choose the meter photo
     <input type="file" accept="image/*" capture="environment" id="photoin"></label>
   <canvas id="preview"></canvas>
   <div id="ocrstatus" class="small muted"></div>
   <div class="chips" id="chips"></div>
   <div class="toolbar" id="ocrtools" style="display:none">
-    <button type="button" class="sec small" id="rerun">Read selected area again</button>
+    <button type="button" class="sec small" id="rerun">Read the selected area again</button>
     {% if ai_on %}<button type="button" class="sec small" id="aibtn">Ask AI to read</button>{% endif %}
     <span class="small muted">Tip: drag a box around the digits for a better read.</span>
   </div>
-
   <label style="margin-top:12px">Current reading (check it against the photo)</label>
-  <input class="reading" name="value" id="value" inputmode="decimal" autocomplete="off" required value="">
+  <input class="reading" name="value" id="value" inputmode="decimal" autocomplete="off" required>
   <div id="usage" class="small" style="margin:6px 0 10px"></div>
-  <details><summary class="small">Previous reading wrong or meter replaced?</summary>
-    <div class="form-row" style="margin-top:8px"><div><label>Previous reading</label><input name="prev" id="prev" inputmode="decimal" value="{{ sel.prev|num(3) }}"></div>
-    <div><label>Note</label><input name="note" placeholder="e.g. new meter installed"></div></div></details>
+  <input type="hidden" id="prev" value="{{ sel.prev }}">
+  <input name="note" placeholder="Note (optional), e.g. seal broken" style="width:100%">
   <input type="file" name="photo" id="photoupload" style="display:none">
-  <label id="confirmwrap" style="display:none;color:var(--warn);margin:8px 0"><input type="checkbox" id="confirmchk"> This reading is unusual. I checked it against the meter.</label>
-  <button class="big" id="savebtn" style="margin-top:10px">Confirm &amp; save, next meter</button>
+  <label id="confirmwrap" style="display:none;color:var(--warn);margin:8px 0"><input type="checkbox" id="confirmchk" name="confirmed" value="1"> This reading is unusual. I checked it against the meter.</label>
+  <button class="big" style="margin-top:10px">Confirm and save, next meter</button>
+  <p class="small muted">A reading lower than last month, or far above the usual, still saves but goes to the review list. If the meter was replaced, save the new meter's reading and note it; the office fixes it from the review list.</p>
 </form>
-{% else %}
-  <div class="card ok">All {{ UTIL_LABEL[ut]|lower }} meters{% if building %} in building {{ building }}{% endif %} are read for {{ p.code }}. 🎉</div>
-{% endif %}
+{% else %}<div class="card ok">All {{ UTIL_LABEL[ut]|lower }} meters{% if building %} in {{ building }}{% endif %} are read for {{ m.code }}.</div>{% endif %}
 
-<details {{ 'open' if not sel }}><summary><b>Jump to a unit</b> <span class="small muted">({{ pending|length }} still to read, green = done)</span></summary>
-<div class="unitlist" style="margin-top:8px">{% for row in rows %}{% set isdone = row.r and row.r.curr_value is not none %}
-<a href="{{ url_for('read', period=p.id, utility=ut, building=building, unit=row.unit.id) }}" class="{{ 'done' if isdone }} {{ 'cur' if sel and sel.unit.id==row.unit.id }}">{{ row.unit.building }}-{{ row.unit.unit_no }}</a>{% endfor %}</div></details>
+<details {{ 'open' if not sel }}><summary><b>Jump to a meter</b> <span class="small muted">({{ pending|length }} still to read; green = done)</span></summary>
+<div class="unitlist">{% for x in meters %}{% set rr = reads.get(x.id) %}
+<a href="{{ url_for('read', utility=ut, building=building, meter=x.id) }}" class="{{ 'done' if rr and not rr.estimated }} {{ 'cur' if sel and sel.m.id==x.id }} {{ 'flagged' if rr and rr.status=='flagged' }}">{{ x.building[:3] }} {{ x.unit_no if x.kind != 'common' else 'CA' }}</a>{% endfor %}</div></details>
+{% endif %}
 </div>
 {% endblock %}
-{% block scripts %}
-{% if sel and p.status != 'finalized' %}
+{% block scripts %}{% if sel %}
 <script src="{{ url_for('static', filename='ocr/tesseract.min.js') }}"></script>
-<script>
-window.READ_CTX = {prev: {{ sel.prev or 0 }}, avg: {{ sel.avg or 0 }}, spike: {{ spike }}, utility: "{{ ut }}", unit: "{{ S[ut+'_unit'] }}"};
-</script>
-<script src="{{ url_for('static', filename='capture.js') }}"></script>
-{% endif %}
-{% endblock %}
+<script>window.READ_CTX = {prev: {{ sel.prev or 0 }}, avg: {{ sel.avg or 0 }}, spike: {{ spike }}, utility: "{{ ut }}", unit: "{{ UTIL_UNIT[ut] }}", csrf: "{{ csrf() }}"};</script>
+<script src="{{ url_for('static', filename='capture.js') }}"></script>{% endif %}{% endblock %}

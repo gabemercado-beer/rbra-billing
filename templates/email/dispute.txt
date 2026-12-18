@@ -1,0 +1,7 @@
+You asked about the bill for {{ u.building }} {{ u.unit_no }}:
+"{{ dsp.message }}"
+
+Reply from the office:
+{{ dsp.reply }}
+
+Your page: {{ link }}

@@ -1,0 +1,7 @@
+{% include "_wrap_top.html" %}
+<p>Dear {{ name }},</p>
+{% if kind == 'before_due' %}<p>A friendly reminder: <b>₱{{ amount|money }}</b> for {{ u.building }} {{ u.unit_no }} is due on <b>{{ due }}</b>.</p>
+{% else %}<p>Our records show <b>₱{{ amount|money }}</b> for {{ u.building }} {{ u.unit_no }} still unpaid after the due date of {{ due }}.{% if S.penalty_pct and S.penalty_pct != '0' %} A late payment penalty of {{ S.penalty_pct }}% of the unpaid amount is added to the next bill.{% endif %}</p>{% endif %}
+<p>Payment reference: <b>{{ u.pay_ref }}</b>{% if S.bank_account_no %} · {{ S.bank_name }} account {{ S.bank_account_no }} ({{ S.bank_account_name }}){% endif %}</p>
+<p style="font-size:13px;color:#64736d">If you have already paid, thank you, and please ignore this message.</p>
+{% include "_wrap_bottom.html" %}
