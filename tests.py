@@ -16,6 +16,7 @@ os.environ["RBRA_SCHEDULER"] = "0"
 import app as A  # noqa: E402
 import db  # noqa: E402
 import engine  # noqa: E402
+import mailer  # noqa: E402
 import scheduler  # noqa: E402
 
 SENT = []
@@ -86,7 +87,8 @@ r = c.post("/setup", data={"username": "admin", "password": "secret12"})
 ok(r.status_code == 400, "a form without its CSRF token is refused")
 post("/setup", {"username": "admin", "password": "secret12", "email": "admin@example.com"})
 post("/login", {"username": "admin", "password": "secret12"})
-ok(get("/").status_code == 200, "admin signs in and sees the overview")
+d0 = get("/").get_data(as_text=True)
+ok("Still to set up" in d0 and "Settings › Water tariff" in d0, "admin signs in; the overview asks for the BWD rates above 10 cu.m.")
 
 r = post("/settings/import", {"file": (io.BytesIO(json.dumps({"accounts": accounts}).encode()), "accounts.json")},
          page="/settings", content_type="multipart/form-data")
@@ -114,6 +116,9 @@ post("/settings/tariff", {"effective_from": "2026-01-01", "min_cu": "10", "min_c
 ok(json.loads(con.execute("SELECT blocks FROM water_tariffs").fetchone()[0]) == [[20, 60], [None, 75]], "tariff saved from Settings")
 
 # ---------- contacts and settings
+d = get("/").get_data(as_text=True)
+ok("Settings › Water tariff" not in d and "Settings › Email" in d and "penalty is 0%" in d and "Settings › Payments" in d
+   and "Upload emails and phones" in d, "the overview lists what's still missing, and drops the water rates once entered")
 csvtxt = "building,unit,name,email,phone\n" + "\n".join(
     f"{b},{n},,u{n.lower()}@example.com," for b, n in [("Forbes", "101"), ("Forbes", "102"), ("Forbes", "305"), ("Forbes", "305A"), ("Ogilby", "201")])
 r = post("/units/contacts", {"file": (io.BytesIO(csvtxt.encode()), "c.csv")}, page="/units/contacts", content_type="multipart/form-data")
@@ -125,8 +130,19 @@ post("/settings", {"_section": "bank", "bank_name": "Test Bank", "bank_account_n
                    "bank_branch": "", "payment_note": "Quote your reference."}, page="/settings")
 
 # ---------- month 1 opens by itself on 25 Dec
-os.environ["RBRA_SMTP_HOST"] = "smtp.test"
-os.environ["RBRA_SMTP_USER"] = "bills@example.com"
+os.environ.pop("RBRA_SMTP_HOST", None)
+post("/settings", {"_section": "email", "smtp_host": "smtp.test", "smtp_port": "587", "smtp_user": "bills@example.com",
+                   "smtp_password": "secret-pw", "smtp_from": ""}, page="/settings")
+d = get("/").get_data(as_text=True)
+todo = re.findall(r"<li>([^<]*)", d.split("Still to set up")[1].split("</ul>")[0]) if "Still to set up" in d else []
+ok(todo == ["1 unit has no email address for its account holder. "], "once entered, only the unit without an email is left on the to-do list")
+ok(mailer.smtp_config(db.get_settings(con)) == {"host": "smtp.test", "port": 587, "user": "bills@example.com", "password": "secret-pw",
+                                             "from": "bills@example.com", "source": "settings"}, "email server entered in Settings is used")
+st = get("/settings").get_data(as_text=True)
+ok("secret-pw" not in st and "Email is set up" in st, "the saved email password is never shown back")
+post("/settings", {"_section": "email", "smtp_host": "smtp.test", "smtp_port": "587", "smtp_user": "bills@example.com",
+                   "smtp_password": "", "smtp_from": "RBRA <bills@example.com>"}, page="/settings")
+ok(db.get_settings(con)["smtp_password"] == "secret-pw", "an empty password field keeps the saved one")
 scheduler.run_jobs(con, dt.date(2026, 12, 24))
 ok(engine.open_month(con) is None, "no month before the day before reading day")
 scheduler.run_jobs(con, dt.date(2026, 12, 25))

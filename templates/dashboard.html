@@ -2,10 +2,12 @@
 <h1>Overview</h1>
 
 {% set setup_todo = [] %}
-{% if not smtp %}{% set _ = setup_todo.append("Email isn't set up on the host yet, so bills wait in the outbox. See Settings › Email.") %}{% endif %}
-{% if not bank_set %}{% set _ = setup_todo.append("Add RBRA's bank account details in Settings › Payments, so they print next to each unit's payment reference.") %}{% endif %}
-{% if no_email %}{% set _ = setup_todo.append(no_email ~ " units have no email address for their account holder. Add them on each unit, or upload a contacts file under Units.") %}{% endif %}
-{% if setup_todo %}<div class="card attention"><b>Still to set up</b><ul>{% for t in setup_todo %}<li>{{ t }}</li>{% endfor %}</ul></div>{% endif %}
+{% if not water_blocks %}{% set _ = setup_todo.append(("BWD water rates above 10 cu.m. aren't entered, so use above the ₱518 minimum is billed at zero.", url_for('settings') ~ '#water', "Settings › Water tariff")) %}{% endif %}
+{% if not bank_set %}{% set _ = setup_todo.append(("RBRA's bank account details aren't entered, so bills show only the payment reference.", url_for('settings') ~ '#bank', "Settings › Payments")) %}{% endif %}
+{% if not penalty_set %}{% set _ = setup_todo.append(("The late penalty is 0%, so no penalty is charged.", url_for('settings') ~ '#rules', "Settings › Billing rules")) %}{% endif %}
+{% if not smtp %}{% set _ = setup_todo.append(("Email isn't set up, so bills wait in the outbox.", url_for('settings') ~ '#email', "Settings › Email")) %}{% endif %}
+{% if no_email %}{% set _ = setup_todo.append(((no_email ~ " unit has no email address for its account holder.") if no_email == 1 else (no_email ~ " units have no email address for their account holder."), url_for('units_contacts'), "Upload emails and phones")) %}{% endif %}
+{% if setup_todo %}<div class="card attention"><b>Still to set up</b> <span class="small muted">The system works without these; fill them in whenever you have them.</span><ul>{% for t in setup_todo %}<li>{{ t[0] }} <a href="{{ t[1] }}">{{ t[2] }}</a></li>{% endfor %}</ul></div>{% endif %}
 
 <div class="grid">
   <div class="card">

@@ -311,8 +311,9 @@ def dashboard():
                               (SELECT 1 FROM holders h WHERE h.unit_id=u.id AND COALESCE(h.email,'')!='' AND h.end_date IS NULL)""").fetchone()[0]
     return render_template("dashboard.html", m=m, prog=prog, coll=coll, last_stats=last_stats, reviews=reviews,
                            loss=[(r["code"], json.loads(r["summary"] or "{}")) for r in loss][::-1], outbox=dict(
-                               (r["status"], r["n"]) for r in outbox), no_email=no_email, smtp=bool(mailer.smtp_config()),
-                           bank_set=bool(s.get("bank_account_no")))
+                               (r["status"], r["n"]) for r in outbox), no_email=no_email, smtp=bool(mailer.smtp_config(s)),
+                           bank_set=bool(s.get("bank_account_no")), penalty_set=float(s.get("penalty_pct") or 0) > 0,
+                           water_blocks=con.execute("SELECT COUNT(*) FROM water_tariffs WHERE blocks NOT IN ('', '[]')").fetchone()[0] > 0)
 
 
 # ---------------------------------------------------------------- months
@@ -1051,7 +1052,8 @@ def export(what):
 SETTING_KEYS = ["assoc_name", "assoc_address", "assoc_email", "public_url", "read_day", "bill_day", "due_day", "bank_name",
                 "bank_account_name", "bank_account_no", "bank_branch", "payment_note", "elec_mode", "gas_mode", "gas_factor_a",
                 "gas_factor_b", "penalty_pct", "penalty_grace_days", "spike_factor", "estimate_months",
-                "reminder_days_before_due", "statement_note", "ai_ocr_enabled", "ai_model"]
+                "reminder_days_before_due", "statement_note", "ai_ocr_enabled", "ai_model",
+                "smtp_host", "smtp_port", "smtp_user", "smtp_from"]
 
 
 @app.route("/settings", methods=["GET", "POST"])
@@ -1062,6 +1064,11 @@ def settings():
         for k in SETTING_KEYS:
             if k in request.form:
                 set_setting(con, k, request.form[k].strip())
+        if request.form.get("smtp_password"):
+            set_setting(con, "smtp_password", request.form["smtp_password"].strip())
+        if request.form.get("smtp_clear"):
+            for k in ("smtp_host", "smtp_port", "smtp_user", "smtp_from", "smtp_password"):
+                set_setting(con, k, "")
         if "ai_ocr_enabled_box" in request.form or request.form.get("_section") == "rules":
             set_setting(con, "ai_ocr_enabled", "1" if request.form.get("ai_ocr_enabled_box") else "0")
         audit(con, uname(), "settings.save", request.form.get("_section", ""))
@@ -1076,7 +1083,7 @@ def settings():
     n_units = con.execute("SELECT COUNT(*) FROM units").fetchone()[0]
     buildings = con.execute("SELECT * FROM buildings ORDER BY sort_order").fetchall()
     return render_template("settings.html", tariffs=tariffs, users=users, outbox=outbox, counts=counts, log=log,
-                           smtp=mailer.smtp_config(), n_units=n_units, buildings=buildings,
+                           smtp=mailer.smtp_config(get_settings(con)), n_units=n_units, buildings=buildings,
                            public=mailer.public_url(get_settings(con)))
 
 
@@ -1175,7 +1182,7 @@ def settings_email():
         mailer.queue(con, to, "RBRA Billing test email", "<p>Email from RBRA Billing works.</p>", "Email from RBRA Billing works.", "test")
         con.commit()
     sent, failed, waiting = mailer.send_pending(con)
-    flash("Email isn't set up on the host yet; messages are waiting in the outbox." if waiting
+    flash("Email isn't set up yet (Settings › Email); messages are waiting in the outbox." if waiting
           else f"{sent} sent, {failed} failed.", "ok" if not failed and not waiting else "error")
     return redirect(url_for("settings") + "#email")
 

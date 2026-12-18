@@ -19,17 +19,7 @@ services:
         generateValue: true
       - key: PYTHON_VERSION
         value: "3.12.7"
-      # email for bills, receipts and reminders: Render asks for these when the Blueprint is created
-      - key: RBRA_SMTP_HOST
-        sync: false
-      - key: RBRA_SMTP_PORT
-        value: "587"
-      - key: RBRA_SMTP_USER
-        sync: false
-      - key: RBRA_SMTP_PASSWORD
-        sync: false
-      - key: RBRA_SMTP_FROM
-        sync: false
+      # email is entered in the app under Settings › Email (RBRA_SMTP_* variables here would override it)
     disk:
       name: rbra-data
       mountPath: /var/data

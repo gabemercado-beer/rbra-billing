@@ -1,6 +1,7 @@
 """Email: every message goes into the outbox first, then is sent over SMTP.
 
-Configure with environment variables on the host (never in the database):
+The mail server is
+  entered in Settings › Email, or (taking priority) the host variables
   RBRA_SMTP_HOST, RBRA_SMTP_PORT (587), RBRA_SMTP_USER, RBRA_SMTP_PASSWORD, RBRA_SMTP_FROM
 Until they are set, messages wait in the outbox (Settings > Email shows them) and nothing is lost.
 """
@@ -21,13 +22,24 @@ env.filters["money"] = lambda v: f"{float(v or 0):,.2f}"
 env.filters["num"] = lambda v, dd=2: "" if v is None else (f"{float(v):,.0f}" if float(v) == int(float(v)) else f"{float(v):,.{dd}f}")
 
 
-def smtp_config():
-    host = os.environ.get("RBRA_SMTP_HOST")
+def smtp_config(s=None):
+    """Email server: the host's environment variables win; otherwise what was entered in Settings › Email."""
+    if os.environ.get("RBRA_SMTP_HOST"):
+        g = lambda k: os.environ.get("RBRA_SMTP_" + k.upper()) or ""
+        source = "host"
+    else:
+        s = s or {}
+        g = lambda k: (s.get("smtp_" + k) or "").strip()
+        source = "settings"
+    host = g("host")
     if not host:
         return None
-    return {"host": host, "port": int(os.environ.get("RBRA_SMTP_PORT") or 587),
-            "user": os.environ.get("RBRA_SMTP_USER") or "", "password": os.environ.get("RBRA_SMTP_PASSWORD") or "",
-            "from": os.environ.get("RBRA_SMTP_FROM") or os.environ.get("RBRA_SMTP_USER") or ""}
+    try:
+        port = int(g("port") or 587)
+    except ValueError:
+        port = 587
+    return {"host": host, "port": port, "user": g("user"), "password": g("password"),
+            "from": g("from") or g("user"), "source": source}
 
 
 def public_url(s):
@@ -114,7 +126,7 @@ def queue_dispute_reply(con, dispute_id):
 
 def send_pending(con, limit=200):
     """Send queued messages. Returns (sent, failed, waiting_for_config)."""
-    cfg = smtp_config()
+    cfg = smtp_config(get_settings(con))
     rows = con.execute("SELECT * FROM outbox WHERE status='queued' OR (status='failed' AND tries<5) ORDER BY id LIMIT ?",
                        (limit,)).fetchall()
     if not rows:

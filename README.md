@@ -51,17 +51,18 @@ residents' names, so it is not in this repository).
 
 1. In Render: **New › Blueprint**, pick this repository. Render reads `render.yaml`: one always-on web service in
    Singapore with a 5 GB disk for the database, meter photos and supplier scans.
-2. When asked, fill in the email settings (any SMTP account works, for example Google Workspace or Gmail with an app
-   password): `RBRA_SMTP_HOST`, `RBRA_SMTP_USER`, `RBRA_SMTP_PASSWORD`, `RBRA_SMTP_FROM`. Without them, emails wait in
-   the outbox and nothing is lost.
-3. Open the service's address, create the administrator account, then:
+2. Open the service's address, create the administrator account, then:
    * **Settings › Set up from the old data**: upload `accounts.json`.
    * **Settings › Payments**: RBRA's bank account details (printed next to each unit's payment reference).
    * **Settings › Water tariff**: BWD's rates above 10 cu.m.
    * **Settings › Billing rules**: the late penalty % and grace days.
    * **Units › Upload emails and phones**: download the contact list, add the emails in Excel, upload it back.
+   * **Settings › Email**: the account bills are sent from (any SMTP account works, for example Google Workspace or
+     Gmail with an app password). Until it is entered, emails wait in the outbox and nothing is lost.
    * **Settings › Users**: add staff and meter readers.
-4. The database is copied every night on the host (last 14 days). **Settings › Backup** downloads a copy.
+
+   None of these is needed to start: the Overview lists whatever is still missing, with a link to where it goes.
+3. The database is copied every night on the host (last 14 days). **Settings › Backup** downloads a copy.
 
 Optional: set `ANTHROPIC_API_KEY` on the host and tick "Ask AI to read" in Settings for a second opinion on hard-to-read
 meter photos (a paid call per photo). The built-in reader runs on the phone for free.

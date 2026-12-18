@@ -79,8 +79,16 @@
 
 <div class="card" id="email"><h2>Email</h2>
 {% if smtp %}<p class="ok">Email is set up: sending through {{ smtp.host }} as {{ smtp['from'] }}.</p>
-{% else %}<p class="warn">Email isn't set up yet. Messages wait in the outbox until it is.</p>
-<p class="small">On the host (Render › the service › Environment), add: <code>RBRA_SMTP_HOST</code>, <code>RBRA_SMTP_PORT</code> (587), <code>RBRA_SMTP_USER</code>, <code>RBRA_SMTP_PASSWORD</code> and <code>RBRA_SMTP_FROM</code>. A Gmail or Google Workspace account with an app password works, as does any email provider's SMTP.</p>{% endif %}
+{% else %}<p class="warn">Email isn't set up yet. Bills and reminders wait in the outbox until it is, then go out automatically.</p>{% endif %}
+{% if smtp and smtp.source == 'host' %}<p class="small muted">These come from the host's environment settings, which take priority over the form below.</p>{% endif %}
+<form method="post" action="{{ url_for('settings') }}">{{ csrf_field() }}<input type="hidden" name="_section" value="email">
+<div class="form-row"><div><label>Mail server</label><input name="smtp_host" value="{{ S.smtp_host or '' }}" placeholder="smtp.gmail.com"></div>
+<div><label>Port</label><input name="smtp_port" value="{{ S.smtp_port or '' }}" placeholder="587" style="width:90px"></div>
+<div><label>Sign-in (usually the email address)</label><input name="smtp_user" value="{{ S.smtp_user or '' }}" autocomplete="off"></div>
+<div><label>Password{% if S.smtp_password %} (saved; leave empty to keep){% endif %}</label><input name="smtp_password" type="password" autocomplete="new-password"></div>
+<div><label>Send as (shown to residents)</label><input name="smtp_from" value="{{ S.smtp_from or '' }}" placeholder="RBRA Billing &lt;billing@…&gt;"></div></div>
+<p class="small muted">With Gmail or Google Workspace: server smtp.gmail.com, port 587, your address, and an "app password" made at myaccount.google.com › Security › App passwords (your normal password won't work).</p>
+<button>Save</button> {% if S.smtp_host %}<button class="sec small" name="smtp_clear" value="1" onclick="return confirm('Remove the saved email settings?')">Remove</button>{% endif %}</form>
 <p class="small">Outbox: {{ counts.get('sent', 0) }} sent · {{ counts.get('queued', 0) }} waiting · {{ counts.get('failed', 0) }} failed</p>
 <form method="post" action="{{ url_for('settings_email') }}" class="toolbar">{{ csrf_field() }}<input type="hidden" name="action" value="test"><div><label>Send a test to</label><input name="to" type="email" value="{{ me.email or '' }}"></div><button class="sec">Send test</button></form>
 <form method="post" action="{{ url_for('settings_email') }}">{{ csrf_field() }}<button class="small sec">Send waiting messages now</button></form>
