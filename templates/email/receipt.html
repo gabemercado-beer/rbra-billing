@@ -1,0 +1,6 @@
+{% include "_wrap_top.html" %}
+<p>Dear {{ name }},</p>
+<p>Thank you. We received <b>₱{{ p.amount|money }}</b> on {{ p.pay_date }} for {{ u.building }} {{ u.unit_no }}.</p>
+<p>Receipt no. <b>{{ p.receipt_no }}</b>{% if p.method %} · {{ p.method }}{% endif %}</p>
+<p>{% if balance > 0 %}Remaining balance: <b>₱{{ balance|money }}</b>{% elif balance < 0 %}You now have a credit of ₱{{ (-balance)|money }}, used on your next bill.{% else %}Your account is fully paid.{% endif %}</p>
+{% include "_wrap_bottom.html" %}

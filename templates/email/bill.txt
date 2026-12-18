@@ -1,0 +1,18 @@
+Dear {{ b.holder_name }},
+
+Your {{ b.code }} bill for {{ u.building }} {{ u.unit_no }} (bill {{ b.bill_no }}):
+{% for ln in lines %}  {{ ln.label }}{% if ln.estimated %} (estimated){% endif %}: {{ ln.use|num(3) }} {{ ln.unit }} = P{{ ln.amount|money }}
+{% endfor %}  This month's charges: P{{ b.current_charges|money }}
+  Balance before this bill: P{{ b.prev_balance|money }}
+{% if b.penalty %}  Late payment penalty: P{{ b.penalty|money }}
+{% endif %}
+TOTAL DUE by {{ b.due_date }}: P{{ b.total_due|money }}
+
+Payment reference: {{ u.pay_ref }}
+{% if S.bank_account_no %}{{ S.bank_name }} {{ S.bank_branch }} / {{ S.bank_account_name }} / {{ S.bank_account_no }}
+{% endif %}{{ S.payment_note }}
+
+Full bill, usage and meter photos: {{ link }}
+Please keep this link private.
+
+{{ S.assoc_name }}

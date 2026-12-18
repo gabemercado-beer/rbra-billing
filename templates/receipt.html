@@ -1,14 +1,16 @@
-{% extends "base.html" %}{% block content %}
-<p class="noprint toolbar"><button onclick="window.print()">Print</button> <a class="btn sec" href="{{ url_for('payment_new') }}">Record another</a> <a class="btn sec" href="{{ url_for('unit_view', uid=p.unit_id) }}">Unit account</a></p>
-<div class="bill" style="max-width:520px">
- <div class="head"><div><h3>{{ S.assoc_name }}</h3><div class="small">{{ S.assoc_address }}</div></div><div style="text-align:right"><b>PAYMENT RECEIPT</b><div class="small">No. R-{{ '%06d'|format(p.id) }}</div></div></div>
- {% if p.voided %}<p class="bad"><b>VOIDED</b> {{ p.void_reason or '' }}</p>{% endif %}
- <table>
-  <tr><td>Date</td><td>{{ p.pay_date }}</td></tr>
-  <tr><td>Unit</td><td><b>{{ p.building }}-{{ p.unit_no }}</b> {{ p.resident_name or '' }}</td></tr>
-  <tr><td>Amount received</td><td><b>{{ S.currency }} {{ p.amount|money }}</b></td></tr>
+{% extends "portal_base.html" if portal else "base.html" %}{% block title %}Receipt {{ p.receipt_no }}{% endblock %}{% block content %}
+<div class="toolbar noprint"><button onclick="window.print()">Print</button></div>
+<article class="bill receipt">
+ <header class="bill-head"><div><div class="assoc">{{ S.assoc_name }}</div><div class="small muted">{{ S.assoc_address }}</div></div>
+ <div class="right"><div class="doc">Official receipt</div><div class="small">No. <b>{{ p.receipt_no }}</b></div></div></header>
+ {% if p.voided %}<div class="flash error">VOIDED: {{ p.void_reason }}</div>{% endif %}
+ <table class="bill-sum">
+  <tr><td>Received from</td><td>{{ (h.name if h else '') }}{% if p.payer %} (paid by {{ p.payer }}){% endif %}</td></tr>
+  <tr><td>Unit</td><td>{{ unit_label(u) }} · ref {{ u.pay_ref }}</td></tr>
+  <tr><td>Date</td><td>{{ p.pay_date|longdate }}</td></tr>
   <tr><td>Method</td><td>{{ p.method or '' }} {{ p.reference or '' }}</td></tr>
-  <tr><td>Remaining balance</td><td>{{ bal|money }}{% if bal < 0 %} (credit){% endif %}</td></tr>
-  <tr><td>Received by</td><td>{{ p.received_by }}</td></tr>
+  <tr class="grand"><td>Amount</td><td>₱{{ p.amount|money }}</td></tr>
+  <tr><td>Balance after all payments to date</td><td>₱{{ bal|money }}{% if bal < 0 %} (credit){% endif %}</td></tr>
  </table>
-</div>{% endblock %}
+ <p class="small muted">Recorded by {{ p.entered_by }}{% if p.matched == 'auto' %}, matched automatically from the bank statement{% endif %}.</p>
+</article>{% endblock %}

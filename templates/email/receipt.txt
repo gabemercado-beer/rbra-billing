@@ -1,0 +1,8 @@
+Dear {{ name }},
+
+Thank you. We received P{{ p.amount|money }} on {{ p.pay_date }} for {{ u.building }} {{ u.unit_no }}. Receipt no. {{ p.receipt_no }}.
+{% if balance > 0 %}Remaining balance: P{{ balance|money }}{% elif balance < 0 %}Credit on your account: P{{ (-balance)|money }}{% else %}Your account is fully paid.{% endif %}
+
+Your page: {{ link }}
+
+{{ S.assoc_name }}

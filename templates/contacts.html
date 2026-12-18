@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block content %}
+<h1>Upload emails and phone numbers</h1>
+<div class="card"><p>Upload a CSV file with the columns <code>building, unit, name, email, phone</code>. The easiest start is <a href="{{ url_for('units_contacts_csv') }}">downloading the current list</a>, filling in the emails in Excel, and saving it as CSV.</p>
+<p class="small muted">If the name matches the current account holder (or is left empty), the email and phone are added to them. A different name starts a new account holder from today, and the old one stays in the unit's history.</p>
+<form method="post" enctype="multipart/form-data">{{ csrf_field() }}<input type="file" name="file" accept=".csv,text/csv" required> <button>Upload</button></form></div>{% endblock %}

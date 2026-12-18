@@ -1,7 +1,7 @@
 # Importing the old spreadsheet history
 
 The old system kept one Excel workbook per account (one tab per month). These scripts turn them
-into the app's history so each account opens at the Total Amount Due on its last statement.
+into the new system's units, meters, starting readings and read-only history.
 
 1. **Read the workbooks** (one JSON per workbook, named `<folder>|<file>.json`):
    `python parse_workbook.py "<workbook>.xlsx" > "extract/<folder>|<file>.json"`
@@ -10,14 +10,13 @@ into the app's history so each account opens at the Total Amount Due on its last
    writes `accounts.json`, `mapping.csv` (workbook → account), `exceptions.csv` (what needs a look)
    and `periods.csv` (rates posted each month). Copies and samples to skip, and combined units,
    are listed at the top of the script.
-3. **Import:** easiest in the app: Settings → Old system history → upload `accounts.json`. Or from the repository root,
-   `RBRA_DATA_DIR=<data dir> python tools/legacy/import_legacy.py out/accounts.json`
-   Use `--replace` to load a corrected dataset again; months billed in the app are never touched.
+3. **Set up the new system:** in the app, Settings → Set up from the old data → upload `accounts.json`. Or from the repository root,
+   `RBRA_DATA_DIR=<data dir> python importer.py out/accounts.json`
+   Running it again updates units without duplicating them; nothing billed in the new system is touched.
 
-How balances carry over: the payment on each statement becomes a payment dated the day before that
-bill. Where a statement's balance does not follow from the previous total, the difference becomes an
-adjustment (and a row in exceptions.csv), so the account balance equals the printed total every month.
-Imported months are finalized and cannot be reopened. Common-area meters keep readings and charges but
-carry no receivable. `tests_import.py` in the repository root checks all of this on made-up data.
+How it carries over (version 2): no balances are carried. Every account opens at zero on the go-live date
+(1 January 2027), because all old collectibles are treated as settled. Each meter's starting reading is the last
+"current reading" on the old bills, the account holder history comes from the names on file, and every old
+statement is kept as read-only history on the unit's page. `tests.py` in the repository root checks this on made-up data.
 
 The extracted data contains residents' names and balances, so keep it out of the repository.

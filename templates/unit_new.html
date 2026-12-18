@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block content %}
+<h1>Add a unit</h1>
+<form method="post" class="card">{{ csrf_field() }}
+<div class="form-row"><div><label>Building</label><select name="building_id">{% for b in buildings %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></div>
+<div><label>Unit number</label><input name="unit_no" required></div>
+<div><label>Kind</label><select name="kind"><option value="residential">Residential unit</option><option value="common">Common areas (carried by the association)</option></select></div>
+<div><label>Starts on</label><input type="date" name="start_date" value="{{ today }}"></div></div>
+<h2>Account holder</h2>
+<div class="form-row"><div><label>Name</label><input name="name"></div><div><label>Email</label><input name="email" type="email"></div><div><label>Phone</label><input name="phone"></div></div>
+<h2>Meters</h2>
+{% for ut in UTILITIES %}<div class="form-row"><div><label><input type="checkbox" name="has_{{ ut }}" value="1" checked> {{ UTIL_LABEL[ut] }} meter</label></div>
+<div><label>Serial</label><input name="serial_{{ ut }}"></div><div><label>Starting reading ({{ UTIL_UNIT[ut] }})</label><input name="start_{{ ut }}" inputmode="decimal" value="0"></div></div>{% endfor %}
+<button>Add unit</button></form>{% endblock %}

@@ -1,27 +1,9 @@
-{% extends "base.html" %}{% block content %}
-<h1>Units <span class="muted small">({{ rows|length }})</span></h1>
-<form class="toolbar">
-  <div><label>Search</label><input name="q" value="{{ q }}" placeholder="unit, resident, meter no."></div>
-  <div><label>Building</label><select name="building"><option value="">All</option>{% for x in buildings %}<option {{ 'selected' if x==b }}>{{ x }}</option>{% endfor %}</select></div>
-  <div><label>Show</label><select name="show"><option value="active">Active</option><option value="all" {{ 'selected' if show=='all' }}>All incl. inactive</option></select></div>
-  <button class="sec">Filter</button>
-  <span style="flex:1"></span>
-  <a class="btn" href="{{ url_for('unit_edit') }}">+ Add unit</a>
-  {% if me.role=='admin' %}<a class="btn sec" href="{{ url_for('units_import') }}">Import CSV</a>{% endif %}
-  <a class="btn sec" href="{{ url_for('export', what='units') }}">Export</a>
-</form>
-<div class="tablewrap"><table>
-<tr><th>Unit</th><th>Type</th><th>Resident</th><th>Meters (E / W / G)</th><th class="n">Balance</th><th></th></tr>
-{% for u in rows %}
-{% if loop.first or u.building != rows[loop.index0-1].building %}<tr><td colspan="6" style="background:#eef3f8"><b>{{ u.building }}</b>
- <a class="small" href="{{ url_for('unit_edit', building=u.building) }}" style="margin-left:8px">+ add unit here</a></td></tr>{% endif %}
-<tr class="{{ '' if u.active else 'muted' }}">
-  <td><a href="{{ url_for('unit_view', uid=u.id) }}"><b>{{ u.building }}-{{ u.unit_no }}</b></a></td>
-  <td class="small">{{ u.kind }}{% if not u.active %} (inactive){% endif %}</td>
-  <td>{{ u.resident_name or '' }}<div class="small muted">{{ u.contact or '' }}</div></td>
-  <td class="small">{{ u.elec_meter or '—' }} / {{ u.water_meter or '—' }} / {{ u.gas_meter or '—' }}</td>
-  <td class="n {{ 'bad' if bals.get(u.id,0) > 0 }}">{{ bals.get(u.id,0)|money }}</td>
-  <td><a class="small" href="{{ url_for('unit_edit', uid=u.id) }}">edit</a></td>
-</tr>{% else %}<tr><td colspan="6" class="muted">No units yet. Add them one by one or import a CSV.</td></tr>{% endfor %}
-</table></div>
+{% extends "base.html" %}{% block title %}Units · RBRA{% endblock %}{% block content %}
+<h1>Units</h1>
+<form class="toolbar" method="get"><div><label>Search unit, name or payment reference</label><input name="q" value="{{ q }}"></div><button class="sec">Search</button>
+<a class="btn sec" href="{{ url_for('unit_new') }}">Add a unit</a><a class="btn sec" href="{{ url_for('units_contacts') }}">Upload emails and phones</a><a class="btn sec" href="{{ url_for('units_contacts_csv') }}">Download contacts and links</a></form>
+<div class="tablewrap"><table><tr><th>Unit</th><th>Account holder</th><th>Email</th><th>Payment ref</th><th class="n">Balance</th></tr>
+{% for x in rows %}{% set u = x.u %}<tr class="{{ 'muted' if not u.active }}"><td><a href="{{ url_for('unit_view', uid=u.id) }}">{{ unit_label(u) }}</a>{% if u.kind == 'common' %} <span class="pill">association</span>{% endif %}</td>
+<td>{{ x.h.name if x.h }}</td><td class="small">{% if u.kind == 'residential' %}{{ x.h.email if x.h and x.h.email else '' }}{% if not (x.h and x.h.email) %}<span class="warn">missing</span>{% endif %}{% endif %}</td>
+<td><code>{{ u.pay_ref or '' }}</code></td><td class="n {{ 'warn' if x.bal > 0 }}">{{ x.bal|money if u.kind == 'residential' }}</td></tr>{% endfor %}</table></div>
 {% endblock %}

@@ -1,0 +1,11 @@
+Dear {{ name }},
+
+{% if kind == 'before_due' %}A friendly reminder: P{{ amount|money }} for {{ u.building }} {{ u.unit_no }} is due on {{ due }}.{% else %}P{{ amount|money }} for {{ u.building }} {{ u.unit_no }} is still unpaid after the due date of {{ due }}.{% endif %}
+
+Payment reference: {{ u.pay_ref }}
+{% if S.bank_account_no %}{{ S.bank_name }} / {{ S.bank_account_name }} / {{ S.bank_account_no }}
+{% endif %}
+If you have already paid, thank you, and please ignore this message.
+Your page: {{ link }}
+
+{{ S.assoc_name }}

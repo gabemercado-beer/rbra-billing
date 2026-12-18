@@ -1,11 +1,8 @@
-{% extends "base.html" %}{% block content %}
-<div class="hero"></div>
-<div class="card auth-card" style="max-width:440px;margin:40px auto">
-<h1><svg viewBox="0 0 24 24" aria-hidden="true" style="width:28px;height:28px;color:#2f5d50"><path fill="currentColor" d="M12 1 7 9h3l-5 7h4l-5 6h16l-5-6h4l-5-7h3z" opacity=".95"/><rect x="11" y="20" width="2" height="3" fill="currentColor"/></svg>Welcome to RBRA Billing</h1>
-<p class="muted">Create the first administrator account.</p>
-<form method="post">
-<div class="form-row"><div><label>Username</label><input name="username" required autofocus></div></div>
-<div class="form-row"><div><label>Full name</label><input name="full_name"></div></div>
-<div class="form-row"><div><label>Password (6+ characters)</label><input type="password" name="password" required></div></div>
-<button>Create administrator</button>
-</form></div>{% endblock %}
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block content %}
+<div class="card narrow"><h1>Welcome to RBRA Billing</h1><p>Create the administrator account. You can add staff and meter readers afterwards in Settings.</p>
+<form method="post">{{ csrf_field() }}
+<div class="form-row"><div><label>Username</label><input name="username" required autocomplete="username"></div>
+<div><label>Full name</label><input name="full_name"></div></div>
+<div class="form-row"><div><label>Email (for staff reminders)</label><input name="email" type="email"></div>
+<div><label>Password</label><input name="password" type="password" required autocomplete="new-password"></div></div>
+<button>Create administrator</button></form></div>{% endblock %}

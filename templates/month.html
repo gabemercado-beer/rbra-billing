@@ -1,0 +1,83 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf_field, status_pill %}{% block title %}{{ m.code }} · RBRA{% endblock %}{% block content %}
+<h1>{{ m.code }} {{ status_pill(m.status) }}</h1>
+<p class="muted">Readings {{ m.read_date|longdate }} · bills {{ m.bill_date|longdate }} · due {{ m.due_date|longdate }}</p>
+
+{% set reading = m.status == 'reading' %}
+<div class="steps">
+<section class="card step">
+  <h2><span class="stepno">1</span> Meter readings</h2>
+  <div class="grid3">{% for ut in UTILITIES %}{% set p = prog[ut] %}{% if p.total %}
+    <div><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span>
+      <div class="small">{{ p.read }} of {{ p.total }} read{% if p.estimated %} · {{ p.estimated }} estimated{% endif %}{% if p.flagged %} · <span class="warn">{{ p.flagged }} on review list</span>{% endif %}</div>
+      <div class="bar"><span style="width:{{ ((p.read + p.estimated) / p.total * 100)|round }}%"></span></div>
+      <a class="small" href="{{ url_for('month_readings', mid=m.id, utility=ut) }}">{{ 'Type readings in a table' if reading else 'See readings' }}</a></div>{% endif %}{% endfor %}</div>
+  {% if reading %}<div class="toolbar" style="margin-top:12px">
+    <a class="btn" href="{{ url_for('read') }}">Read meters with a phone</a>
+    <form method="post" action="{{ url_for('month_estimate', mid=m.id) }}" onsubmit="return confirm('Estimate every meter still unread from its average use?')">{{ csrf_field() }}<button class="sec">Estimate unread meters</button></form>
+    {% if flagged %}<a class="btn sec" href="{{ url_for('reviews') }}">Review list ({{ flagged }})</a>{% endif %}
+  </div><p class="small muted">Unread meters are estimated automatically two days after the reading date. A real reading entered before the bills go out replaces the estimate.</p>{% endif %}
+</section>
+
+<section class="card step" id="supplier">
+  <h2><span class="stepno">2</span> Supplier bills and prices</h2>
+  <div class="tablewrap"><table><tr><th>Utility</th><th>Supplier</th><th class="n">Amount ₱</th><th class="n">Quantity</th><th>Scan</th><th>Due</th><th>Paid</th><th></th></tr>
+  {% for x in sup %}<tr><td><span class="pill {{ x.utility }}">{{ UTIL_LABEL[x.utility] }}</span></td><td>{{ x.supplier }}</td><td class="n">{{ x.amount|money }}</td><td class="n">{{ x.quantity|num if x.quantity }}</td>
+   <td>{% if x.scan %}<a href="{{ url_for('scan', rel=x.scan) }}" target="_blank">view</a>{% endif %}</td><td>{{ x.due_date or '' }}</td>
+   <td>{% if x.paid_on %}{{ x.paid_on }} {{ x.paid_ref or '' }}{% else %}<form method="post" action="{{ url_for('month_supplier', mid=m.id) }}" class="inline">{{ csrf_field() }}<input type="hidden" name="action" value="paid"><input type="hidden" name="sid" value="{{ x.id }}"><input type="date" name="paid_on" value="{{ today }}" style="width:140px"><input name="paid_ref" placeholder="ref" style="width:80px"><button class="small sec">Mark paid</button></form>{% endif %}</td>
+   <td>{% if reading %}<form method="post" action="{{ url_for('month_supplier', mid=m.id) }}" onsubmit="return confirm('Remove this supplier bill?')">{{ csrf_field() }}<input type="hidden" name="action" value="delete"><input type="hidden" name="sid" value="{{ x.id }}"><button class="small sec">remove</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted">No supplier bills entered yet.</td></tr>{% endfor %}</table></div>
+  {% if reading %}
+  <form method="post" action="{{ url_for('month_supplier', mid=m.id) }}" enctype="multipart/form-data">{{ csrf_field() }}
+   <div class="form-row">
+    <div><label>Utility</label><select name="utility"><option value="elec">Electricity (BENECO)</option><option value="water">Water (Baguio Water District)</option><option value="gas">Gas (EchoGas)</option></select></div>
+    <div><label>Supplier</label><input name="supplier" placeholder="BENECO"></div>
+    <div><label>Total amount ₱</label><input name="amount" inputmode="decimal" required></div>
+    <div><label>Quantity on the bill (kWh, cu.m.)</label><input name="quantity" inputmode="decimal"></div>
+    <div><label>Supplier due date</label><input type="date" name="due_date"></div>
+    <div><label>Photo or PDF of the bill</label><input type="file" name="scan" accept="image/*,application/pdf"></div>
+   </div><button>Add supplier bill</button></form>
+  <form method="post" action="{{ url_for('month_prices', mid=m.id) }}" style="margin-top:16px">{{ csrf_field() }}
+   <div class="form-row">
+    {% if elec_mode == 'posted' %}<div><label>Electricity price per kWh ₱</label><input name="elec_rate" value="{{ prices.elec_rate|num(4) if prices.get('elec_rate') is not none }}" inputmode="decimal"></div>{% endif %}
+    {% if gas_mode == 'posted' %}<div><label>LPG price ₱ (rate = {{ S.gas_factor_a }} × {{ S.gas_factor_b }} × price)</label><input name="lpg_price" value="{{ prices.lpg_price|num if prices.get('lpg_price') is not none }}" inputmode="decimal"></div>{% endif %}
+    {% for ut in UTILITIES %}<div><label>Main meter use, {{ UTIL_LABEL[ut]|lower }} ({{ UTIL_UNIT[ut] }}, optional)</label><input name="main_{{ ut }}" value="{{ mains[ut]|num if mains.get(ut) is not none }}" inputmode="decimal"></div>{% endfor %}
+   </div>
+   <details><summary class="small">Change this month's dates</summary><div class="form-row" style="margin-top:8px">
+    <div><label>Reading date</label><input type="date" name="read_date" value="{{ m.read_date }}"></div>
+    <div><label>Bill date</label><input type="date" name="bill_date" value="{{ m.bill_date }}"></div>
+    <div><label>Due date</label><input type="date" name="due_date" value="{{ m.due_date }}"></div></div></details>
+   <button class="sec">Save prices{{ ', main meters and dates' }}</button></form>
+  <p class="small muted">Electricity: {{ 'the BENECO bill is split by kWh across all meters' if elec_mode == 'prorate' else 'the price per kWh entered here' }}. Gas: {{ 'the LPG formula above' if gas_mode == 'posted' else 'EchoGas purchases split by use' }}. Water: the Baguio Water District tariff in Settings. Change these in Settings.</p>
+  {% endif %}
+</section>
+
+<section class="card step" id="issue">
+  <h2><span class="stepno">3</span> {{ 'Check and issue the bills' if reading else 'Bills' }}</h2>
+  {% if summary %}
+  <div class="tablewrap"><table><tr><th>Utility</th><th>Rate</th><th class="n">Use</th><th class="n">Units ₱</th><th class="n">Common areas ₱ (association)</th><th class="n">Supplier ₱</th><th class="n">Difference ₱</th><th class="n">Loss</th></tr>
+  {% for ut in UTILITIES %}{% set c = summary.checks[ut] %}<tr><td><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span></td>
+   <td class="small">{% if c.rate is not none %}₱{{ '%.4f'|format(c.rate) }} / {{ UTIL_UNIT[ut] }}<br>{% endif %}<span class="muted">{{ c.rate_note or '' }}</span></td>
+   <td class="n">{{ c.use|num(2) }}</td><td class="n">{{ c.residential|money }}</td><td class="n">{{ c.common|money }}</td><td class="n">{{ c.supplier|money if c.supplier else '–' }}</td>
+   <td class="n {{ 'warn' if c.difference and c.difference < 0 }}">{{ ('%+.2f'|format(c.difference)) if c.difference is not none else '–' }}</td>
+   <td class="n">{{ (c.loss_pct|string ~ '%') if c.loss_pct is not none else '–' }}</td></tr>{% endfor %}
+  <tr><th colspan="3">Total</th><th class="n">{{ summary.residential|money }}</th><th class="n">{{ summary.common|money }}</th><th colspan="3"></th></tr></table></div>
+  <p class="small">{{ summary.units }} unit bills{% if summary.estimated_units %}, {{ summary.estimated_units }} with an estimated reading{% endif %}{% if summary.penalty %}; late penalties ₱{{ summary.penalty|money }}{% endif %}; total due across all bills ₱{{ summary.due|money }}.</p>
+  {% endif %}
+  {% if reading and res %}
+    {% for b in res.blockers %}<div class="flash error">{{ b }}</div>{% endfor %}
+    {% for w in res.warnings %}<div class="flash warnbox">{{ w }}</div>{% endfor %}
+    <div class="toolbar"><a class="btn sec" href="{{ url_for('month_preview', mid=m.id) }}">See every bill before issuing</a>
+    {% if me.role == 'admin' %}<form method="post" action="{{ url_for('month_issue', mid=m.id) }}" onsubmit="return confirm('Issue all {{ m.code }} bills, email them and lock the month? This cannot be undone.')">{{ csrf_field() }}<button {{ 'disabled' if res.blockers }}>Issue and email all bills</button></form>
+    {% else %}<span class="small muted">An administrator issues the bills.</span>{% endif %}</div>
+  {% elif bills %}
+    <div class="toolbar"><a class="btn sec" href="{{ url_for('month_print', mid=m.id) }}" target="_blank">Print all bills</a>
+    <a class="btn sec" href="{{ url_for('month_print', mid=m.id, which='noemail') }}" target="_blank">Print bills for units without email</a>
+    <form method="post" action="{{ url_for('month_resend', mid=m.id) }}">{{ csrf_field() }}<button class="sec">Email bills not yet sent</button></form></div>
+    <div class="tablewrap"><table><tr><th>Bill</th><th>Unit</th><th>Account holder</th><th class="n">This month</th><th class="n">Penalty</th><th class="n">Total due</th><th>Emailed</th></tr>
+    {% for b in bills %}<tr><td><a href="{{ url_for('bill_view', bid=b.id) }}">{{ b.bill_no }}</a>{% if b.estimated %} <span class="pill">estimated</span>{% endif %}</td><td><a href="{{ url_for('unit_view', uid=b.unit_id) }}">{{ b.building }} {{ b.unit_no }}</a></td><td>{{ b.holder_name }}</td>
+     <td class="n">{{ b.current_charges|money }}</td><td class="n">{{ b.penalty|money if b.penalty }}</td><td class="n"><b>{{ b.total_due|money }}</b></td>
+     <td class="small">{% if b.emailed_at %}{{ b.emailed_at[:16] }}{% elif b.holder_email %}waiting{% else %}<span class="warn">no email</span>{% endif %}</td></tr>{% endfor %}</table></div>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

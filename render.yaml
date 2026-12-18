@@ -1,4 +1,4 @@
-# Render Blueprint: RBRA Billing as a hosted web app.
+# Render Blueprint: RBRA Billing as a hosted web app (one instance: the automatic jobs run inside it).
 # In Render: New > Blueprint > pick this repository. Render reads this file, creates the service
 # and the disk, and redeploys on every push to main.
 services:
@@ -19,6 +19,17 @@ services:
         generateValue: true
       - key: PYTHON_VERSION
         value: "3.12.7"
+      # email for bills, receipts and reminders: Render asks for these when the Blueprint is created
+      - key: RBRA_SMTP_HOST
+        sync: false
+      - key: RBRA_SMTP_PORT
+        value: "587"
+      - key: RBRA_SMTP_USER
+        sync: false
+      - key: RBRA_SMTP_PASSWORD
+        sync: false
+      - key: RBRA_SMTP_FROM
+        sync: false
     disk:
       name: rbra-data
       mountPath: /var/data

@@ -1,0 +1,5 @@
+{% include "_wrap_top.html" %}
+<p>You asked about the bill for {{ u.building }} {{ u.unit_no }}:</p>
+<blockquote style="border-left:3px solid #e1e7e3;margin:0;padding-left:10px;color:#64736d">{{ dsp.message }}</blockquote>
+<p><b>Reply from the office:</b><br>{{ dsp.reply }}</p>
+{% include "_wrap_bottom.html" %}

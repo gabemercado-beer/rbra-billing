@@ -1,44 +1,57 @@
-{% extends "base.html" %}{% block content %}
-<h1>Dashboard</h1>
+{% extends "base.html" %}{% from "_macros.html" import status_pill %}{% block title %}Overview · RBRA{% endblock %}{% block content %}
+<h1>Overview</h1>
+
+{% set setup_todo = [] %}
+{% if not smtp %}{% set _ = setup_todo.append("Email isn't set up on the host yet, so bills wait in the outbox. See Settings › Email.") %}{% endif %}
+{% if not bank_set %}{% set _ = setup_todo.append("Add RBRA's bank account details in Settings › Payments, so they print next to each unit's payment reference.") %}{% endif %}
+{% if no_email %}{% set _ = setup_todo.append(no_email ~ " units have no email address for their account holder. Add them on each unit, or upload a contacts file under Units.") %}{% endif %}
+{% if setup_todo %}<div class="card attention"><b>Still to set up</b><ul>{% for t in setup_todo %}<li>{{ t }}</li>{% endfor %}</ul></div>{% endif %}
+
 <div class="grid">
-  <div class="card stat"><div class="l">Active units</div><div class="v">{{ n_units }}</div></div>
-  <div class="card stat"><div class="l">Receivables (all residents)</div><div class="v">{{ receivable|money }}</div><div class="l">{{ with_balance }} units with a balance</div></div>
-  <div class="card stat"><div class="l">Collected this month</div><div class="v">{{ collected|money }}</div></div>
+  <div class="card">
+    <div class="l small muted">This month</div>
+    {% if m %}
+      <div class="v"><a href="{{ url_for('month_view', mid=m.id) }}">{{ m.code }}</a> {{ status_pill(m.status) }}</div>
+      <p class="small">Read {{ m.read_date|longdate }} · bills {{ m.bill_date|longdate }} · due {{ m.due_date|longdate }}</p>
+      {% for ut in UTILITIES %}{% set p = prog[ut] %}{% if p.total %}
+      <div class="small">{{ UTIL_LABEL[ut] }}: {{ p.read }} of {{ p.total }} read{% if p.estimated %}, {{ p.estimated }} estimated{% endif %}{% if p.flagged %}, <span class="warn">{{ p.flagged }} to review</span>{% endif %}</div>
+      <div class="bar"><span style="width:{{ ((p.read + p.estimated) / p.total * 100)|round }}%"></span></div>{% endif %}{% endfor %}
+    {% else %}<p>No month is open. The next one opens by itself a day before its reading date, or <a href="{{ url_for('months') }}">open it now</a>.</p>{% endif %}
+  </div>
+  <div class="card">
+    <div class="l small muted">Review list</div>
+    {% set total = reviews|sum(attribute='n') %}
+    <div class="v"><a href="{{ url_for('reviews') }}">{{ total }}</a> <span class="small muted">open</span></div>
+    {% set names = {'reading_low':'readings lower than last month','reading_high':'unusually high readings','payment_unmatched':'payments without a unit','overdue':'accounts over 60 days overdue','dispute':'questions from residents'} %}
+    <ul class="small plain">{% for r in reviews %}<li>{{ r.n }} {{ names.get(r.kind, r.kind) }}</li>{% else %}<li class="muted">Nothing needs a person right now.</li>{% endfor %}</ul>
+  </div>
+  <div class="card">
+    <div class="l small muted">Owed by residents today</div>
+    <div class="v">₱{{ coll.outstanding|money }}</div>
+    <table class="mini">{% for k, v in coll.buckets.items() %}<tr><td>{{ {'current':'Not yet due','1-30':'1 to 30 days late','31-60':'31 to 60 days late','61-90':'61 to 90 days late','90+':'Over 90 days late'}[k] }}</td><td class="n">₱{{ v|money }}</td></tr>{% endfor %}</table>
+    <p class="small muted">This year: billed ₱{{ coll.billed_year|money }}, collected ₱{{ coll.paid_year|money }}.</p>
+  </div>
+  {% if last_stats %}<div class="card">
+    <div class="l small muted">Last bills: {{ last_stats.m.code }} (due {{ last_stats.m.due_date|longdate }})</div>
+    <div class="v">₱{{ last_stats.paid|money }} <span class="small muted">of ₱{{ last_stats.billed|money }} collected</span></div>
+    <div class="bar"><span style="width:{{ [100, (last_stats.paid / last_stats.billed * 100) if last_stats.billed else 0]|min|round }}%"></span></div>
+    <p class="small">Supplier bills still to pay for that month: <b>₱{{ last_stats.supplier_unpaid|money }}</b>.
+    Common areas carried by the association: ₱{{ (last_stats.summary.common or 0)|money }}.</p>
+  </div>{% endif %}
 </div>
 
-<div class="card">
-{% if period %}
-  <h2 style="margin-top:0">Billing month {{ period.code }} <span class="pill {{ period.status }}">{{ period.status }}</span></h2>
-  <p class="muted small">Readings {{ period.reading_date }} · Bills out {{ period.bill_date }} · Due {{ period.due_date }}</p>
-  {% for ut in UTILITIES %}{% set d = progress[ut] %}
-    <div style="margin:8px 0">
-      <div class="small"><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span> {{ d[0] }} / {{ d[1] }} meters read</div>
-      <div class="bar"><span style="width:{{ (100*d[0]/d[1]) if d[1] else 0 }}%"></span></div>
-    </div>
-  {% endfor %}
-  <p><a class="btn" href="{{ url_for('read', period=period.id) }}">Read meters</a>
-     <a class="btn sec" href="{{ url_for('period_view', pid=period.id) }}">Open billing month</a></p>
-{% else %}
-  <p>No open billing month. <a href="{{ url_for('periods') }}">Create one</a> to start reading meters.</p>
-{% endif %}
-</div>
+{% if loss %}<h2>Supplier bills against what was billed, and system loss</h2>
+<div class="tablewrap"><table><tr><th>Month</th>{% for ut in UTILITIES %}<th class="n">{{ UTIL_LABEL[ut] }} supplier</th><th class="n">billed (units + common)</th><th class="n">loss</th>{% endfor %}</tr>
+{% for code, s in loss %}<tr><td>{{ code }}</td>{% for ut in UTILITIES %}{% set c = (s.checks or {}).get(ut, {}) %}
+<td class="n">{{ c.supplier|money if c.supplier else '–' }}</td><td class="n">{{ c.billed|money if c.billed is defined else '–' }}</td>
+<td class="n">{{ (c.loss_pct|string ~ '%') if c.loss_pct is not none and c.loss_pct is defined else '–' }}</td>{% endfor %}</tr>{% endfor %}</table></div>
+<p class="small muted">Loss = main meter use minus the sum of all unit and common-area meters, where the main meter reading was entered. A growing loss points to a leak, a faulty meter or an unmetered connection.</p>{% endif %}
 
-{% if ROLES[me.role] >= 2 %}
-<div class="grid">
-<div class="card">
-  <h2 style="margin-top:0">Supplier bills to pay</h2>
-  {% if payables %}<table>{% for c in payables %}
-    <tr><td>{{ c.supplier }} <span class="muted small">{{ c.code }}</span></td><td class="n">{{ c.amount|money }}</td>
-    <td class="small {{ 'bad' if c.due_date and c.due_date < today }}">due {{ c.due_date or '—' }}</td></tr>{% endfor %}</table>
-  {% else %}<p class="muted">Nothing unpaid.</p>{% endif %}
-</div>
-<div class="card">
-  <h2 style="margin-top:0">Recent payments</h2>
-  {% if recent %}<table>{% for p in recent %}
-    <tr><td>{{ p.building }}-{{ p.unit_no }}</td><td class="small muted">{{ p.pay_date }}</td><td class="n">{{ p.amount|money }}</td></tr>{% endfor %}</table>
-  {% else %}<p class="muted">No payments yet.</p>{% endif %}
-  <p><a class="btn sec small" href="{{ url_for('payment_new') }}">Record payment</a></p>
-</div>
-</div>
-{% endif %}
+{% if coll.owing %}<h2>Who owes what</h2>
+<div class="tablewrap"><table><tr><th>Unit</th><th class="n">Balance</th><th>Unpaid since</th><th></th></tr>
+{% for o in coll.owing[:25] %}<tr class="{{ 'flag' if o.days > 30 }}"><td><a href="{{ url_for('unit_view', uid=o.unit.id) }}">{{ unit_label(o.unit) }}</a></td><td class="n">₱{{ o.balance|money }}</td>
+<td>{{ o.oldest_due }}{% if o.days > 0 %} <span class="small muted">({{ o.days }} days late)</span>{% endif %}</td>
+<td><a class="btn small sec" href="{{ url_for('payment_new', unit=o.unit.id) }}">Record payment</a></td></tr>{% endfor %}</table></div>{% endif %}
+
+<p class="small muted">Email outbox: {{ outbox.get('sent', 0) }} sent, {{ outbox.get('queued', 0) }} waiting, {{ outbox.get('failed', 0) }} failed.</p>
 {% endblock %}

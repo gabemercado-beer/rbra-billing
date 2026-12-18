@@ -1,0 +1,67 @@
+{% extends "portal_base.html" %}{% from "_macros.html" import csrf_field, usage_chart %}{% block title %}{{ unit_label(u) }} · RBRA{% endblock %}{% block content %}
+<h1>{{ unit_label(u) }}</h1>
+<p class="muted">{{ h.name if h else '' }}</p>
+
+<div class="grid">
+ <div class="card duebox">
+  <div class="small muted">{{ 'Amount due' if bal > 0 else ('Credit on your account' if bal < 0 else 'Amount due') }}</div>
+  <div class="big-amount">₱{{ (bal if bal >= 0 else -bal)|money }}</div>
+  {% if latest and bal > 0 %}<div>Please pay by <b>{{ latest.b.due_date|longdate }}</b></div>{% elif bal <= 0 %}<div class="ok">Thank you, nothing is owed.</div>{% endif %}
+ </div>
+ <div class="card">
+  <div class="small muted">How to pay</div>
+  <div>Payment reference: <span class="ref">{{ u.pay_ref }}</span></div>
+  {% if S.bank_account_no %}<div class="small" style="margin-top:6px"><b>{{ S.bank_name }}</b>{% if S.bank_branch %}, {{ S.bank_branch }}{% endif %}<br>Account name: {{ S.bank_account_name }}<br>Account no.: <b>{{ S.bank_account_no }}</b></div>{% endif %}
+  <div class="small muted" style="margin-top:6px">{{ S.payment_note }}</div>
+ </div>
+</div>
+
+{% if latest %}{% set b = latest.b %}
+<h2>Latest bill: {{ b.code }}</h2>
+<div class="card">
+ <table class="bill-lines">
+  <tr><th>Utility</th><th class="n">Used</th><th class="n">Amount ₱</th><th></th></tr>
+  {% for ln in latest.lines %}<tr><td><span class="pill {{ ln.utility }}">{{ ln.label }}</span>{% if ln.estimated %} <span class="pill">estimated</span>{% endif %}</td>
+   <td class="n">{{ ln.use|num(3) }} {{ ln.unit }}<div class="small muted">{% for mt in ln.meters %}{{ mt.prev|num(3) if mt.prev is not none }} → {{ mt.value|num(3) if mt.value is not none }}{% if not loop.last %}; {% endif %}{% endfor %}</div></td>
+   <td class="n">{{ ln.amount|money }}{% if ln.rate is not none %}<div class="small muted">₱{{ '%.4f'|format(ln.rate) }} / {{ ln.unit }}</div>{% endif %}</td>
+   <td class="small">{% if photos.get(ln.utility) %}<a href="{{ url_for('portal_photo', token=token, rid=photos[ln.utility]) }}" target="_blank">meter photo</a>{% endif %}</td></tr>
+   {% if ln.parts %}{% for p in ln.parts %}<tr class="sub"><td colspan="2" class="small muted">&nbsp;&nbsp;{{ p.label }}{% if p.rate %}: {{ p.qty|num(2) }} × ₱{{ p.rate|money }}{% endif %}</td><td class="n small muted">{{ p.amount|money }}</td><td></td></tr>{% endfor %}{% endif %}
+  {% endfor %}
+  <tr class="total"><td colspan="2">This month's charges</td><td class="n">{{ b.current_charges|money }}</td><td></td></tr>
+  <tr><td colspan="2">Balance before this bill</td><td class="n">{{ b.prev_balance|money }}</td><td></td></tr>
+  {% if b.penalty %}<tr><td colspan="2">Late payment penalty</td><td class="n">{{ b.penalty|money }}</td><td></td></tr>{% endif %}
+  <tr class="grand"><td colspan="2">Total due on this bill</td><td class="n">₱{{ b.total_due|money }}</td><td></td></tr>
+ </table>
+ <p><a class="btn sec" href="{{ url_for('portal_bill', token=token, bid=b.id) }}">View, print or save the full bill</a></p>
+ {% if latest.summary and latest.summary.checks %}<details><summary class="small">How this month's rates were worked out</summary><ul class="small">
+ {% for ut in UTILITIES %}{% set c = latest.summary.checks.get(ut) %}{% if c and c.rate_note %}<li><b>{{ UTIL_LABEL[ut] }}:</b> {{ c.rate_note }}{% if c.rate is not none %} = ₱{{ '%.4f'|format(c.rate) }} per {{ UTIL_UNIT[ut] }}{% endif %}.</li>{% endif %}{% endfor %}
+ <li>Common-area electricity, water and gas are paid by the association, not added to unit bills.</li></ul></details>{% endif %}
+</div>
+{% else %}<div class="card"><p>Your first bill in the new system will appear here in January 2027.</p></div>{% endif %}
+
+<h2>Your usage</h2>
+{{ usage_chart(usage, UTILITIES, UTIL_LABEL, UTIL_UNIT) }}
+
+{% if bills|length > 1 %}<h2>Past bills</h2>
+<div class="tablewrap"><table><tr><th>Month</th><th>Bill</th><th class="n">Charges</th><th class="n">Total due</th></tr>
+{% for x in bills %}<tr><td>{{ x.code }}</td><td><a href="{{ url_for('portal_bill', token=token, bid=x.id) }}">{{ x.bill_no }}</a></td><td class="n">{{ x.current_charges|money }}</td><td class="n">{{ x.total_due|money }}</td></tr>{% endfor %}</table></div>{% endif %}
+
+<h2>Payments and account</h2>
+<div class="tablewrap"><table><tr><th>Date</th><th>What</th><th class="n">Charge</th><th class="n">Paid / credit</th><th class="n">Balance</th></tr>
+{% for e in ledger|reverse %}<tr><td>{{ e.entry_date }}</td><td>{{ e.memo }}{% if e.kind == 'payment' %} · <a href="{{ url_for('portal_receipt', token=token, pid=e.payment_id) }}">receipt</a>{% endif %}</td>
+<td class="n">{{ e.amount|money if e.amount > 0 }}</td><td class="n">{{ (-e.amount)|money if e.amount < 0 }}</td><td class="n">{{ e.balance|money }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Your account started at ₱0 on {{ S.go_live|longdate }}.</td></tr>{% endfor %}</table></div>
+
+<h2 id="question">A question about your bill?</h2>
+{% for q in disputes %}<div class="card"><div class="small muted">{{ q.created_at[:16] }}</div><p>{{ q.message }}</p>{% if q.reply %}<p><b>Reply from the office:</b> {{ q.reply }}</p>{% else %}<p class="small muted">Waiting for the office to reply.</p>{% endif %}</div>{% endfor %}
+<form method="post" action="{{ url_for('portal_question', token=token) }}" class="card">{{ csrf_field() }}
+{% if latest %}<input type="hidden" name="bill_id" value="{{ latest.b.id }}">{% endif %}
+<label>Your question</label><textarea name="message" rows="3" style="width:100%" required></textarea>
+<label style="margin-top:8px">Email or phone for the reply (optional)</label><input name="contact" style="width:100%">
+<button style="margin-top:10px">Send to the office</button></form>
+
+{% if history %}<h2>Bills from the old system</h2>
+<details><summary class="small">{{ history|length }} statements from {{ history[-1][0] }} to {{ history[0][0] }} (for reference; old balances were settled at the switch to this system)</summary>
+<div class="tablewrap"><table><tr><th>Month</th><th class="n">Electricity kWh</th><th class="n">Water cu.m.</th><th class="n">Gas</th><th class="n">Charges ₱</th></tr>
+{% for p, st in history %}<tr><td>{{ p }}</td><td class="n">{{ st.elec_cons|num if st.elec_cons is not none }}</td><td class="n">{{ st.water_cons|num if st.water_cons is not none }}</td><td class="n">{{ st.gas_cons|num(3) if st.gas_cons is not none }}</td><td class="n">{{ st.current|money if st.current is not none }}</td></tr>{% endfor %}</table></div></details>{% endif %}
+{% endblock %}

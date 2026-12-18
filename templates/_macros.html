@@ -1,0 +1,24 @@
+{% macro csrf_field() %}<input type="hidden" name="_csrf" value="{{ csrf() }}">{% endmacro %}
+
+{# usage chart: one small bar chart per utility, last 12 months #}
+{% macro usage_chart(usage, utilities, UTIL_LABEL, UTIL_UNIT) %}
+{% if usage %}
+<div class="usage-grid">
+{% for ut in utilities %}{% set vals = [] %}{% for c, v in usage %}{% if v.get(ut) %}{% set _ = vals.append(v[ut][0]) %}{% endif %}{% endfor %}
+{% if vals %}{% set mx = (vals|max) or 1 %}{% set avg = (vals|sum) / (vals|length) %}
+<div class="usage">
+  <div class="usage-h"><span class="pill {{ ut }}">{{ UTIL_LABEL[ut] }}</span> <span class="small muted">average {{ '%.1f'|format(avg) }} {{ UTIL_UNIT[ut] }} a month</span></div>
+  <svg viewBox="0 0 {{ [usage|length, 12]|max * 28 + 8 }} 96" role="img" aria-label="{{ UTIL_LABEL[ut] }} use by month" class="chart">
+  {% for c, v in usage %}{% set x = loop.index0 * 28 + 6 %}{% if v.get(ut) %}{% set h = (v[ut][0] / mx * 64)|round(1) %}
+    <rect x="{{ x }}" y="{{ 72 - h }}" width="20" height="{{ h if h > 0 else 0.5 }}" rx="3" class="bar-{{ ut }}{{ ' est' if v[ut][1] }}"><title>{{ c }}: {{ v[ut][0] }} {{ UTIL_UNIT[ut] }}{{ ' (estimated)' if v[ut][1] }}</title></rect>
+    <text x="{{ x + 10 }}" y="{{ 68 - h }}" text-anchor="middle" class="cv">{{ v[ut][0]|round(1)|num(1) }}</text>{% endif %}
+    <text x="{{ x + 10 }}" y="88" text-anchor="middle" class="cl">{{ c[5:] }}/{{ c[2:4] }}</text>
+  {% endfor %}
+  </svg>
+</div>{% endif %}
+{% endfor %}
+</div>
+{% else %}<p class="muted small">Usage charts appear after the first bill in the new system.</p>{% endif %}
+{% endmacro %}
+
+{% macro status_pill(s) %}<span class="pill st-{{ s }}">{{ {'reading':'collecting readings','issued':'bills issued','closed':'closed'}.get(s, s) }}</span>{% endmacro %}

@@ -215,7 +215,7 @@
     status.textContent = 'Asking AI…';
     const fd = new FormData(); fd.append('photo', blob, 'meter.jpg'); fd.append('utility', C.utility); fd.append('prev', prevIn ? prevIn.value : C.prev);
     try {
-      const r = await fetch('/api/ai-read', { method: 'POST', body: fd }); const j = await r.json();
+      const r = await fetch('/api/ai-read', { method: 'POST', body: fd, headers: { 'X-CSRF': C.csrf } }); const j = await r.json();
       if (j.ok) showChips([{ t: j.value, v: parseFloat(j.value), score: 0 }], 'ai');
       else status.textContent = 'AI could not read it: ' + j.error;
     } catch (e) { status.textContent = 'AI request failed.'; }

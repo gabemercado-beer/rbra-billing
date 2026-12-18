@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf_field %}{% block title %}Readings {{ m.code }} · RBRA{% endblock %}{% block content %}
+<h1>{{ m.code }} readings: {{ UTIL_LABEL[ut] }}</h1>
+<div class="tabs">{% for u in UTILITIES %}<a href="{{ url_for('month_readings', mid=m.id, utility=u) }}" class="{{ 'on' if u==ut }}">{{ UTIL_LABEL[u] }}</a>{% endfor %}<a href="{{ url_for('month_view', mid=m.id) }}">Back to the month</a></div>
+<form method="post">{{ csrf_field() }}<input type="hidden" name="utility" value="{{ ut }}">
+<div class="tablewrap"><table><tr><th>Unit</th><th>Meter</th><th class="n">Previous</th><th class="n">Current</th><th class="n">Use</th><th>Photo</th><th>Note</th></tr>
+{% for row in rows %}{% set r = row.r %}<tr class="{{ 'flag' if r and r.status=='flagged' }} {{ 'missing' if not r }}">
+<td>{{ row.m.building }} {{ row.m.unit_no if row.m.kind != 'common' else 'common areas' }}</td><td class="small">{{ row.m.serial or '' }}</td>
+<td class="n">{{ row.prev|num(3) }}</td>
+<td class="n">{% if m.status == 'reading' %}<input class="cell" name="v_{{ row.m.id }}" value="{{ r.value|num(3) if r and not r.estimated }}" placeholder="{{ (r.value|num(3) ~ ' est.') if r and r.estimated }}" inputmode="decimal">{% else %}{{ r.value|num(3) if r }}{% endif %}</td>
+<td class="n">{{ r.consumption|num(3) if r }}</td><td>{% if r and r.photo %}<a href="{{ url_for('photo', rel=r.photo) }}" target="_blank">photo</a>{% endif %}</td>
+<td class="small">{% if r %}{% if r.estimated %}estimated {% endif %}{% if r.status=='flagged' %}<span class="warn">{{ r.flag_reason }}</span>{% endif %}{{ r.note or '' }}{% endif %}</td></tr>{% endfor %}</table></div>
+{% if m.status == 'reading' %}<button>Save readings</button>{% endif %}</form>
+{% endblock %}

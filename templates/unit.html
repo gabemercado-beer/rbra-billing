@@ -1,0 +1,80 @@
+{% extends "base.html" %}{% from "_macros.html" import csrf_field, usage_chart %}{% block title %}{{ unit_label(u) }} · RBRA{% endblock %}{% block content %}
+{% set cur = holders[0] if holders else None %}
+<h1>{{ unit_label(u) }}{% if u.kind == 'common' %} <span class="pill">carried by the association</span>{% endif %}</h1>
+<div class="grid">
+ <div class="card">
+  <div class="small muted">Account holder</div><div class="v">{{ cur.name if cur else '–' }}</div>
+  <div class="small">{{ cur.email if cur and cur.email else '' }}{% if u.kind == 'residential' and not (cur and cur.email) %}<span class="warn">No email: bills can't be emailed.</span>{% endif %} {{ cur.phone if cur and cur.phone else '' }}</div>
+ </div>
+ {% if u.kind == 'residential' %}<div class="card">
+  <div class="small muted">Balance</div><div class="v {{ 'warn' if bal > 0 }}">₱{{ bal|money }}</div>
+  <div class="small">{% if bal > 0 and oldest %}unpaid since {{ oldest }}{% elif bal < 0 %}credit, used on the next bill{% else %}nothing owed{% endif %}</div>
+  <a class="btn small sec" href="{{ url_for('payment_new', unit=u.id) }}">Record payment</a>
+ </div>
+ <div class="card">
+  <div class="small muted">Payment reference</div><div class="v"><code>{{ u.pay_ref }}</code></div>
+  <div class="small muted">Private link</div>
+  <input readonly value="{{ portal_link(u.portal_token) }}" onclick="this.select()" style="width:100%;font-size:12px">
+  <div class="toolbar" style="margin-top:6px">
+   <a class="btn small sec" href="{{ url_for('portal', token=u.portal_token) }}" target="_blank" rel="noreferrer">Open</a>
+   <form method="post" action="{{ url_for('unit_link', uid=u.id) }}">{{ csrf_field() }}<input type="hidden" name="action" value="email"><button class="small sec">Email it to the holder</button></form>
+   <form method="post" action="{{ url_for('unit_link', uid=u.id) }}" onsubmit="return confirm('Make a new link? The old one stops working.')">{{ csrf_field() }}<input type="hidden" name="action" value="regenerate"><button class="small sec">New link</button></form>
+  </div></div>{% endif %}
+</div>
+
+<h2>Usage</h2>{{ usage_chart(usage, UTILITIES, UTIL_LABEL, UTIL_UNIT) }}
+
+{% if u.kind == 'residential' %}
+<h2>Account</h2>
+<div class="tablewrap"><table><tr><th>Date</th><th>What</th><th class="n">Charge</th><th class="n">Credit</th><th class="n">Balance</th><th>By</th></tr>
+{% for e in ledger|reverse %}<tr><td>{{ e.entry_date }}</td><td>{{ e.memo }}{% if e.bill_id %} · <a href="{{ url_for('bill_view', bid=e.bill_id) }}">bill</a>{% endif %}{% if e.payment_id and e.kind == 'payment' %} · <a href="{{ url_for('payment_receipt', pid=e.payment_id) }}">receipt</a>{% endif %}</td>
+<td class="n">{{ e.amount|money if e.amount > 0 }}</td><td class="n">{{ (-e.amount)|money if e.amount < 0 }}</td><td class="n">{{ e.balance|money }}</td><td class="small muted">{{ e.created_by }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Nothing yet. The account started at ₱0 on {{ S.go_live|longdate }}.</td></tr>{% endfor %}</table></div>
+{% if me.role == 'admin' %}<details><summary>Add a correction</summary>
+<form method="post" action="{{ url_for('unit_correction', uid=u.id) }}" class="form-row" style="margin-top:8px">{{ csrf_field() }}
+<div><label>Amount ₱ (positive = charge, negative = credit)</label><input name="amount" inputmode="decimal" required></div>
+<div><label>Date</label><input type="date" name="date" value="{{ today }}"></div>
+<div style="grid-column:span 2"><label>Reason (the resident sees it)</label><input name="reason" required></div>
+<div><button>Add correction</button></div></form></details>{% endif %}
+{% endif %}
+
+<h2>Account holders</h2>
+<div class="tablewrap"><table><tr><th>Name</th><th>Email</th><th>Phone</th><th>From</th><th>To</th><th></th></tr>
+{% for h in holders %}<tr>
+<td><input form="hf{{ h.id }}" name="name" value="{{ h.name }}"></td><td><input form="hf{{ h.id }}" name="email" type="email" value="{{ h.email or '' }}"></td><td><input form="hf{{ h.id }}" name="phone" value="{{ h.phone or '' }}" style="width:130px"></td>
+<td class="small">{{ h.start_date }}</td><td class="small">{{ h.end_date or 'now' }}</td>
+<td><form id="hf{{ h.id }}" method="post" action="{{ url_for('unit_holder', uid=u.id) }}">{{ csrf_field() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="hid" value="{{ h.id }}"><button class="small sec">Save</button></form></td></tr>{% endfor %}</table></div>
+<details><summary>A new account holder takes over (sale or new tenant)</summary>
+<form method="post" action="{{ url_for('unit_holder', uid=u.id) }}" class="form-row" style="margin-top:8px">{{ csrf_field() }}
+<div><label>Name</label><input name="name" required></div><div><label>Email</label><input name="email" type="email"></div><div><label>Phone</label><input name="phone"></div>
+<div><label>From</label><input type="date" name="start_date" value="{{ today }}"></div>
+<div><label><input type="checkbox" name="new_link" value="1" checked> Make a new private link (the old holder's link stops working)</label></div>
+<div><button>Save</button></div></form></details>
+
+<h2>Meters</h2>
+<div class="tablewrap"><table><tr><th>Utility</th><th>Serial</th><th>Installed</th><th>Removed</th><th class="n">Starting reading</th></tr>
+{% for mt in meters %}<tr class="{{ 'muted' if mt.removed_on }}"><td><span class="pill {{ mt.utility }}">{{ UTIL_LABEL[mt.utility] }}</span></td>
+<td><form method="post" action="{{ url_for('unit_meter', uid=u.id) }}" class="inline">{{ csrf_field() }}<input type="hidden" name="action" value="serial"><input type="hidden" name="mid" value="{{ mt.id }}"><input name="serial" value="{{ mt.serial or '' }}" style="width:120px"><button class="small sec">save</button></form></td>
+<td>{{ mt.installed_on }}</td><td>{{ mt.removed_on or '' }}</td>
+<td class="n"><form method="post" action="{{ url_for('unit_meter', uid=u.id) }}" class="inline">{{ csrf_field() }}<input type="hidden" name="action" value="start"><input type="hidden" name="mid" value="{{ mt.id }}"><input name="start" value="{{ mt.start_reading|num(3) }}" style="width:110px;text-align:right"><button class="small sec">save</button></form></td></tr>{% endfor %}</table></div>
+<details><summary>Add a meter</summary><form method="post" action="{{ url_for('unit_meter', uid=u.id) }}" class="form-row" style="margin-top:8px">{{ csrf_field() }}
+<div><label>Utility</label><select name="utility">{% for ut in UTILITIES %}<option value="{{ ut }}">{{ UTIL_LABEL[ut] }}</option>{% endfor %}</select></div>
+<div><label>Serial</label><input name="serial"></div><div><label>Installed on</label><input type="date" name="installed_on" value="{{ today }}"></div>
+<div><label>Starting reading</label><input name="start" value="0"></div><div><button>Add meter</button></div></form></details>
+
+{% if bills %}<h2>Bills</h2>
+<div class="tablewrap"><table><tr><th>Month</th><th>Bill</th><th class="n">This month</th><th class="n">Total due</th><th>Due</th><th>Emailed</th></tr>
+{% for b in bills %}<tr><td>{{ b.code }}</td><td><a href="{{ url_for('bill_view', bid=b.id) }}">{{ b.bill_no }}</a>{% if b.estimated %} <span class="pill">estimated</span>{% endif %}</td><td class="n">{{ b.current_charges|money }}</td><td class="n">{{ b.total_due|money }}</td><td>{{ b.due_date }}</td><td class="small">{{ (b.emailed_at or '')[:16] }}</td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if readings %}<h2>Readings</h2>
+<div class="tablewrap"><table><tr><th>Month</th><th>Utility</th><th class="n">Previous</th><th class="n">Reading</th><th class="n">Use</th><th>Photo</th><th>By</th></tr>
+{% for r in readings %}<tr><td>{{ r.code }}</td><td>{{ UTIL_LABEL[r.utility] }}</td><td class="n">{{ r.prev_value|num(3) }}</td><td class="n">{{ r.value|num(3) }}{% if r.estimated %} <span class="pill">est.</span>{% endif %}</td><td class="n">{{ r.consumption|num(3) }}</td>
+<td>{% if r.photo %}<a href="{{ url_for('photo', rel=r.photo) }}" target="_blank">photo</a>{% endif %}</td><td class="small muted">{{ r.read_by }}</td></tr>{% endfor %}</table></div>{% endif %}
+
+{% if disputes %}<h2>Questions from the resident</h2>{% for q in disputes %}<div class="card"><div class="small muted">{{ q.created_at[:16] }} · {{ q.status }}</div><p>{{ q.message }}</p>{% if q.reply %}<p class="small"><b>Reply ({{ q.answered_by }}):</b> {{ q.reply }}</p>{% endif %}</div>{% endfor %}{% endif %}
+
+{% if history %}<h2>Old system statements (reference only)</h2>
+<details><summary>{{ history|length }} statements, {{ history[-1][0] }} to {{ history[0][0] }}. They don't affect the balance.</summary>
+<div class="tablewrap"><table><tr><th>Month</th><th>Name on bill</th><th class="n">Elec kWh</th><th class="n">Water cu.m.</th><th class="n">Gas</th><th class="n">Charges</th><th class="n">Total due then</th></tr>
+{% for p, st in history %}<tr><td>{{ p }}</td><td class="small">{{ st.name or '' }}</td><td class="n">{{ st.elec_cons|num if st.elec_cons is not none }}</td><td class="n">{{ st.water_cons|num if st.water_cons is not none }}</td><td class="n">{{ st.gas_cons|num(3) if st.gas_cons is not none }}</td><td class="n">{{ st.current|money if st.current is not none }}</td><td class="n">{{ st.total_due|money if st.total_due is not none }}</td></tr>{% endfor %}</table></div></details>{% endif %}
+{% endblock %}
