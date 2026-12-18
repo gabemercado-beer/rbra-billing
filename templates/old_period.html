@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Old records {{ period }} · RBRA{% endblock %}{% block content %}
+<p class="small"><a href="{{ url_for('old_records') }}">Old records</a></p>
+<h1>Old system bills, {{ period }}</h1>
+<p class="toolbar">{% if prev %}<a class="btn sec" href="{{ url_for('old_period', period=prev) }}">‹ {{ prev }}</a>{% endif %}{% if next %}<a class="btn sec" href="{{ url_for('old_period', period=next) }}">{{ next }} ›</a>{% endif %}</p>
+<div class="tablewrap"><table><tr><th>Unit</th><th>Name on bill</th><th class="n">Elec kWh</th><th class="n">Water cu.m.</th><th class="n">Gas</th><th class="n">Charges ₱</th><th class="n">Paid ₱</th><th class="n">Total due ₱</th><th></th></tr>
+{% for r in rows %}{% set st = r.st %}<tr><td><a href="{{ url_for('old_unit', uid=r.unit_id) }}">{{ r.building }} {{ r.unit_no }}</a></td><td class="small">{{ st.name or '' }}</td>
+<td class="n">{{ st.elec_cons|num if st.elec_cons is not none }}</td><td class="n">{{ st.water_cons|num if st.water_cons is not none }}</td><td class="n">{{ st.gas_cons|num(3) if st.gas_cons is not none }}</td>
+<td class="n">{{ st.current|money if st.current is not none }}</td><td class="n">{{ st.payment|money if st.payment }}</td><td class="n">{{ st.total_due|money if st.total_due is not none }}</td>
+<td><a class="small" href="{{ url_for('old_statement', uid=r.unit_id, period=period) }}">bill</a></td></tr>{% endfor %}
+<tr><th>{{ rows|length }} bills</th><th></th><th class="n">{{ tot.elec_cons|num(0) }}</th><th class="n">{{ tot.water_cons|num(0) }}</th><th class="n">{{ tot.gas_cons|num }}</th><th class="n">{{ tot.current|money }}</th><th class="n">{{ tot.payment|money }}</th><th class="n">{{ tot.total_due|money }}</th><th></th></tr></table></div>
+{% endblock %}

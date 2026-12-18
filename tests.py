@@ -283,5 +283,23 @@ for p in ["/", "/months", f"/months/{m['id']}", f"/months/{m2['id']}", "/reviews
     get(p)
 ok(True, "every screen opens")
 
+# ---------- number display
+ok([A.num(x, d) for x, d in [(26000.4, 0), (1000.001, 2), (19720.3, 2), (5, 2), (0.16, 3)]] == ["26,000", "1,000", "19,720.3", "5", "0.16"],
+   "numbers like 26,000 and 1,000.001 display correctly")
+
+# ---------- phones and old records
+ph = get("/phones").get_data(as_text=True)
+ok("<svg" in ph and "/read" in ph, "the Phones page shows a QR code that opens meter reading")
+old = get("/old").get_data(as_text=True)
+ok("2026-" in old or "2025-" in old, "Old records lists the old billing months")
+per = re.search(r'href="/old/(\d{4}-\d{2})"', old).group(1)
+pp = get("/old/" + per).get_data(as_text=True)
+ok("Old system bills, " + per in pp and "Total due" in pp, "an old month shows every unit's bill")
+link = re.search(r'href="(/old/unit/\d+/\d{4}-\d{2})"', pp).group(1)
+ok("Charges this month" in get(link).get_data(as_text=True), "a single old bill opens in full")
+ok("Every old bill" in get(link.rsplit("/", 1)[0]).get_data(as_text=True), "a unit's old history opens")
+ok("Forbes" in get("/old?q=forbes").get_data(as_text=True), "old records can be searched by unit")
+get("/old/1999-01", 404)
+
 print("\n" + ("ALL PASSED" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails)))
 sys.exit(1 if fails else 0)

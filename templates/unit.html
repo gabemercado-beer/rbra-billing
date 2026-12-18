@@ -73,7 +73,7 @@
 
 {% if disputes %}<h2>Questions from the resident</h2>{% for q in disputes %}<div class="card"><div class="small muted">{{ q.created_at[:16] }} · {{ q.status }}</div><p>{{ q.message }}</p>{% if q.reply %}<p class="small"><b>Reply ({{ q.answered_by }}):</b> {{ q.reply }}</p>{% endif %}</div>{% endfor %}{% endif %}
 
-{% if history %}<h2>Old system statements (reference only)</h2>
+{% if history %}<h2>Old system statements (reference only) <a class="small" href="{{ url_for('old_unit', uid=u.id) }}">open in Old records</a></h2>
 <details><summary>{{ history|length }} statements, {{ history[-1][0] }} to {{ history[0][0] }}. They don't affect the balance.</summary>
 <div class="tablewrap"><table><tr><th>Month</th><th>Name on bill</th><th class="n">Elec kWh</th><th class="n">Water cu.m.</th><th class="n">Gas</th><th class="n">Charges</th><th class="n">Total due then</th></tr>
 {% for p, st in history %}<tr><td>{{ p }}</td><td class="small">{{ st.name or '' }}</td><td class="n">{{ st.elec_cons|num if st.elec_cons is not none }}</td><td class="n">{{ st.water_cons|num if st.water_cons is not none }}</td><td class="n">{{ st.gas_cons|num(3) if st.gas_cons is not none }}</td><td class="n">{{ st.current|money if st.current is not none }}</td><td class="n">{{ st.total_due|money if st.total_due is not none }}</td></tr>{% endfor %}</table></div></details>{% endif %}

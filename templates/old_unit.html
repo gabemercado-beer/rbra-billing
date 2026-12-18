@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_macros.html" import usage_chart %}{% block title %}Old records {{ u.building }} {{ u.unit_no }} · RBRA{% endblock %}{% block content %}
+<p class="small"><a href="{{ url_for('old_records') }}">Old records</a> · <a href="{{ url_for('unit_view', uid=u.id) }}">this unit now</a></p>
+<h1>{{ u.building }} {{ u.unit_no }}: old records</h1>
+{% if names %}<p class="small">Account holders: {% for n in names %}{{ n.name }} (from {{ n.start_date }}{% if n.end_date %} to {{ n.end_date }}{% endif %}){{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+<h2>Usage over the years</h2>{{ usage_chart(usage, UTILITIES, UTIL_LABEL, UTIL_UNIT) }}
+<h2>Every old bill</h2>
+<div class="tablewrap"><table><tr><th>Month</th><th>Name on bill</th><th class="n">Elec kWh</th><th class="n">Water cu.m.</th><th class="n">Gas</th><th class="n">Charges ₱</th><th class="n">Paid ₱</th><th class="n">Total due ₱</th></tr>
+{% for r in rows %}{% set st = r.st %}<tr><td><a href="{{ url_for('old_statement', uid=u.id, period=r.period) }}">{{ r.period }}</a></td><td class="small">{{ st.name or '' }}</td>
+<td class="n">{{ st.elec_cons|num if st.elec_cons is not none }}</td><td class="n">{{ st.water_cons|num if st.water_cons is not none }}</td><td class="n">{{ st.gas_cons|num(3) if st.gas_cons is not none }}</td>
+<td class="n">{{ st.current|money if st.current is not none }}</td><td class="n">{{ st.payment|money if st.payment }}</td><td class="n">{{ st.total_due|money if st.total_due is not none }}</td></tr>{% endfor %}
+<tr><th>{{ rows|length }} bills</th><th></th><th class="n">{{ tot.elec_cons|num(0) }}</th><th class="n">{{ tot.water_cons|num(0) }}</th><th class="n">{{ tot.gas_cons|num }}</th><th class="n">{{ tot.current|money }}</th><th class="n">{{ tot.payment|money }}</th><th></th></tr></table></div>
+{% endblock %}

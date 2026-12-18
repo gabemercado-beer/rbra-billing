@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Old bill {{ u.building }} {{ u.unit_no }} {{ period }} · RBRA{% endblock %}{% block content %}
+<p class="small"><a href="{{ url_for('old_records') }}">Old records</a> · <a href="{{ url_for('old_unit', uid=u.id) }}">{{ u.building }} {{ u.unit_no }}</a> · <a href="{{ url_for('old_period', period=period) }}">all bills for {{ period }}</a></p>
+<h1>Old system bill: {{ u.building }} {{ u.unit_no }}, {{ period }}</h1>
+<p class="toolbar">{% if prev %}<a class="btn sec" href="{{ url_for('old_statement', uid=u.id, period=prev) }}">‹ {{ prev }}</a>{% endif %}{% if next %}<a class="btn sec" href="{{ url_for('old_statement', uid=u.id, period=next) }}">{{ next }} ›</a>{% endif %}</p>
+<div class="card">
+<p>{{ st.name or '' }}{% if st.ref %} · Bill no. {{ st.ref }}{% endif %}{% if st.bill_date %} · dated {{ st.bill_date|longdate }}{% endif %}{% if st.tab %} · sheet "{{ st.tab }}"{% endif %}</p>
+<div class="tablewrap"><table><tr><th></th><th class="n">Previous</th><th class="n">Current</th><th class="n">Used</th><th class="n">Rate ₱</th><th class="n">Amount ₱</th></tr>
+{% for key, label in [('elec', 'Electricity (kWh)'), ('water', 'Water (cu.m.)'), ('gas', 'Gas')] %}
+{% if st[key ~ '_prev'] is not none or st[key ~ '_curr'] is not none or st[key ~ '_amount'] %}
+<tr><td>{{ label }}</td><td class="n">{{ st[key ~ '_prev']|num(3) if st[key ~ '_prev'] is not none }}</td><td class="n">{{ st[key ~ '_curr']|num(3) if st[key ~ '_curr'] is not none }}</td>
+<td class="n">{{ st[key ~ '_cons']|num(3) if st[key ~ '_cons'] is not none }}</td><td class="n">{{ st[key ~ '_rate']|num(4) if st[key ~ '_rate'] is not none }}</td><td class="n">{{ st[key ~ '_amount']|money if st[key ~ '_amount'] is not none }}</td></tr>{% endif %}{% endfor %}
+{% if st.vat %}<tr><td colspan="5">VAT</td><td class="n">{{ st.vat|money }}</td></tr>{% endif %}
+{% if st.other %}<tr><td colspan="5">Other</td><td class="n">{{ st.other|money }}</td></tr>{% endif %}
+<tr><th colspan="5">Charges this month</th><th class="n">{{ st.current|money if st.current is not none }}</th></tr>
+{% if st.printed_balance is not none %}<tr><td colspan="5">Previous balance printed on the bill</td><td class="n">{{ st.printed_balance|money }}</td></tr>{% endif %}
+{% if st.payment %}<tr><td colspan="5">Payment{% if st.payment_assumed %} (assumed from the next bill){% endif %}</td><td class="n">{{ st.payment|money }}</td></tr>{% endif %}
+{% if st.rounding %}<tr><td colspan="5">Rounding</td><td class="n">{{ st.rounding|money }}</td></tr>{% endif %}
+<tr><th colspan="5">Total due then{% if st.due_text %} (due {{ st.due_text }}){% endif %}</th><th class="n">{{ st.total_due|money if st.total_due is not none }}</th></tr>
+</table></div>
+<p class="small muted">Shown as it was in the old spreadsheets. Reference only: it has no effect on the unit's balance in this system.</p></div>
+{% endblock %}
