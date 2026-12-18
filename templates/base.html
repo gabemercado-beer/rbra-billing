@@ -24,7 +24,9 @@
     <a href="{{ url_for('units') }}" class="{{ 'on' if ep.startswith('unit') }}">Units</a>
     <a href="{{ url_for('payments') }}" class="{{ 'on' if ep.startswith('payment') }}">Payments</a>
     <a href="{{ url_for('reports') }}" class="{{ 'on' if ep=='reports' }}">Reports</a>
+    <a href="{{ url_for('old_records') }}" class="{{ 'on' if ep.startswith('old_') }}">Old records</a>
     {% endif %}
+    <a href="{{ url_for('phones') }}" class="{{ 'on' if ep=='phones' }}">Phones</a>
     {% if me.role == 'admin' %}<a href="{{ url_for('settings') }}" class="{{ 'on' if ep.startswith('settings') }}">Settings</a>{% endif %}
   </nav>
   <div class="who">{{ me.username }} · <a href="{{ url_for('account') }}">account</a> · <a href="{{ url_for('logout') }}">sign out</a></div>

@@ -153,7 +153,8 @@ def num(v, dd=2):
     if v is None or v == "" or isinstance(v, Undefined):
         return ""
     v = float(v)
-    return f"{v:,.0f}" if v == int(v) else f"{v:,.{dd}f}".rstrip("0").rstrip(".")
+    out = f"{v:,.{dd}f}" if v != int(v) else f"{v:,.0f}"
+    return out.rstrip("0").rstrip(".") if "." in out else out
 
 
 @app.template_filter("longdate")
@@ -1312,6 +1313,93 @@ def portal_question(token):
 
 
 # ---------------------------------------------------------------- misc
+# ---------------------------------------------------------------- phones
+@app.route("/phones")
+@login_required()
+def phones():
+    import segno
+    base = mailer.public_url(get_settings(db())) or request.host_url.rstrip("/")
+    url = base + url_for("read")
+    svg = segno.make(url, error="m").svg_inline(scale=6, border=2)
+    return render_template("phones.html", url=url, qr_svg=svg)
+
+
+# ---------------------------------------------------------------- old records (read-only)
+HIST_SUMS = ("elec_cons", "water_cons", "gas_cons", "current", "payment", "total_due")
+
+
+def _hist_rows(con, where="", args=()):
+    rows = con.execute(f"""SELECT h.period, h.data, u.id AS unit_id, u.unit_no, u.kind, b.name AS building, b.sort_order
+                           FROM history h JOIN units u ON u.id=h.unit_id JOIN buildings b ON b.id=u.building_id {where}
+                           ORDER BY h.period DESC, b.sort_order, nat(u.unit_no)""", args).fetchall()
+    return [dict(r, st=json.loads(r["data"])) for r in rows]
+
+
+@app.route("/old")
+@login_required("staff")
+def old_records():
+    con = db()
+    q = (request.args.get("q") or "").strip()
+    periods = {}
+    for r in _hist_rows(con):
+        p = periods.setdefault(r["period"], {"period": r["period"], "n": 0, **{k: 0.0 for k in HIST_SUMS}})
+        p["n"] += 1
+        for k in HIST_SUMS:
+            p[k] += float(r["st"].get(k) or 0)
+    found = []
+    if q:
+        ql = q.lower()
+        units = con.execute(f"{UNIT_SQL} WHERE EXISTS (SELECT 1 FROM history h WHERE h.unit_id=u.id) ORDER BY {UNIT_ORDER}").fetchall()
+        for u in units:
+            names = " ".join(json.loads(h["data"]).get("name") or "" for h in
+                             con.execute("SELECT data FROM history WHERE unit_id=?", (u["id"],)))
+            if ql in f"{u['building']} {u['unit_no']} {u['bcode']}-{u['unit_no']}".lower() or ql in names.lower():
+                found.append(u)
+    return render_template("old.html", periods=sorted(periods.values(), key=lambda p: p["period"], reverse=True),
+                           q=q, found=found, go_live=get_settings(con).get("go_live"))
+
+
+@app.route("/old/<period>")
+@login_required("staff")
+def old_period(period):
+    con = db()
+    rows = _hist_rows(con, "WHERE h.period=?", (period,))
+    if not rows:
+        abort(404)
+    tot = {k: sum(float(r["st"].get(k) or 0) for r in rows) for k in HIST_SUMS}
+    allp = [r[0] for r in con.execute("SELECT DISTINCT period FROM history ORDER BY period")]
+    i = allp.index(period)
+    return render_template("old_period.html", period=period, rows=rows, tot=tot,
+                           prev=allp[i - 1] if i > 0 else None, next=allp[i + 1] if i + 1 < len(allp) else None)
+
+
+@app.route("/old/unit/<int:uid>")
+@login_required("staff")
+def old_unit(uid):
+    con = db()
+    u = con.execute(f"{UNIT_SQL} WHERE u.id=?", (uid,)).fetchone()
+    if not u:
+        abort(404)
+    rows = _hist_rows(con, "WHERE h.unit_id=?", (uid,))
+    names = con.execute("SELECT name, start_date, end_date FROM holders WHERE unit_id=? ORDER BY start_date", (uid,)).fetchall()
+    return render_template("old_unit.html", u=u, rows=rows, names=names, usage=engine.usage_history(con, uid),
+                           tot={k: sum(float(r["st"].get(k) or 0) for r in rows) for k in HIST_SUMS})
+
+
+@app.route("/old/unit/<int:uid>/<period>")
+@login_required("staff")
+def old_statement(uid, period):
+    con = db()
+    u = con.execute(f"{UNIT_SQL} WHERE u.id=?", (uid,)).fetchone()
+    h = con.execute("SELECT data FROM history WHERE unit_id=? AND period=?", (uid, period)).fetchone()
+    if not u or not h:
+        abort(404)
+    allp = [r[0] for r in con.execute("SELECT period FROM history WHERE unit_id=? ORDER BY period", (uid,))]
+    i = allp.index(period)
+    return render_template("old_statement.html", u=u, period=period, st=json.loads(h["data"]),
+                           prev=allp[i - 1] if i > 0 else None, next=allp[i + 1] if i + 1 < len(allp) else None)
+
+
 @app.route("/healthz")
 def healthz():
     return "ok"

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Old records · RBRA{% endblock %}{% block content %}
+<h1>Old records</h1>
+<p class="muted">The old system's bills, kept exactly as they were for reference. They can't be changed and don't affect anyone's balance{% if go_live %}: every account started again at ₱0 on {{ go_live|longdate }}{% endif %}.</p>
+<form class="toolbar" method="get"><div><label>Find a unit or name</label><input name="q" value="{{ q }}" placeholder="e.g. Forbes 305, FOR-305, or a surname"></div><button class="sec">Find</button></form>
+{% if q %}<div class="card"><h2 style="margin-top:0">Units matching "{{ q }}"</h2>
+{% if found %}<ul>{% for u in found %}<li><a href="{{ url_for('old_unit', uid=u.id) }}">{{ u.building }} {{ u.unit_no }}</a></li>{% endfor %}</ul>{% else %}<p class="muted">No unit or name in the old records matches.</p>{% endif %}</div>{% endif %}
+{% if periods %}
+<div class="tablewrap"><table><tr><th>Billing month</th><th class="n">Bills</th><th class="n">Electricity kWh</th><th class="n">Water cu.m.</th><th class="n">Gas</th><th class="n">Charges ₱</th><th class="n">Payments ₱</th><th class="n">Total due ₱</th></tr>
+{% for p in periods %}<tr><td><a href="{{ url_for('old_period', period=p.period) }}">{{ p.period }}</a></td><td class="n">{{ p.n }}</td><td class="n">{{ p.elec_cons|num(0) }}</td><td class="n">{{ p.water_cons|num(0) }}</td><td class="n">{{ p.gas_cons|num }}</td><td class="n">{{ p.current|money }}</td><td class="n">{{ p.payment|money }}</td><td class="n">{{ p.total_due|money }}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">No old records yet. Upload accounts.json under Settings › Set up from the old data.</p>{% endif %}
+{% endblock %}
